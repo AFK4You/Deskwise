@@ -1,5 +1,5 @@
-# Deskly hinter Caddy mit eigenem (selbstsigniertem) Zertifikat – für interne Netze ohne Let's Encrypt.
-# Wird von install.sh nach /opt/deskly kopiert. Zertifikat: certs/deskly.crt (siehe make-cert.sh).
+# Deskwise hinter Caddy mit eigenem (selbstsigniertem) Zertifikat – für interne Netze ohne Let's Encrypt.
+# Wird von install.sh nach /opt/deskwise kopiert. Zertifikat: certs/deskwise.crt (siehe make-cert.sh).
 {
 	# Aufrufe per IP-Adresse senden keinen Servernamen (SNI) – dann dieses Zertifikat verwenden
 	default_sni {$DOMAIN}
@@ -7,7 +7,7 @@
 
 # HTTPS auf 443 für alle Hostnamen/IPs, auf die das Zertifikat ausgestellt ist
 https:// {
-	tls /certs/deskly.crt /certs/deskly.key
+	tls /certs/deskwise.crt /certs/deskwise.key
 	reverse_proxy app:3000
 }
 

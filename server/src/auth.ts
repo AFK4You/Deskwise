@@ -6,7 +6,7 @@ import { config } from './config.js';
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export const SESSION_COOKIE = 'deskly_sid';
+export const SESSION_COOKIE = 'deskwise_sid';
 
 export type SessionUser = {
   id: number;

@@ -353,7 +353,7 @@ const STATES: [string, string][] = [
 
 function HolidaysTab() {
   const [year, setYear] = useState(new Date().getFullYear());
-  const [state, setState] = useState(() => localStorage.getItem('deskly.state') ?? '');
+  const [state, setState] = useState(() => localStorage.getItem('deskwise.state') ?? '');
   const [form, setForm] = useState({ day: '', name: '' });
   const { data: holidays } = useQuery({
     queryKey: ['admin', 'holidays', year],
@@ -373,7 +373,7 @@ function HolidaysTab() {
             value={state}
             onChange={(e) => {
               setState(e.target.value);
-              localStorage.setItem('deskly.state', e.target.value);
+              localStorage.setItem('deskwise.state', e.target.value);
             }}
           >
             {STATES.map(([k, v]) => (

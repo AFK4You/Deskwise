@@ -26,13 +26,13 @@ function layout(title: string, body: string, button?: { href: string; label: str
   return `<!doctype html><html lang="de"><body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#0f172a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #e2e8f0">
-<tr><td style="padding:20px 28px;border-bottom:1px solid #e2e8f0;font-weight:700;font-size:16px;color:#4f46e5">Deskly</td></tr>
+<tr><td style="padding:20px 28px;border-bottom:1px solid #e2e8f0;font-weight:700;font-size:16px;color:#4f46e5">Deskwise</td></tr>
 <tr><td style="padding:24px 28px 28px;font-size:15px;line-height:1.55">
 <h1 style="margin:0 0 12px;font-size:19px">${esc(title)}</h1>
 ${body}
 ${button ? `<p style="margin:24px 0 0"><a href="${esc(button.href)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px">${esc(button.label)}</a></p>` : ''}
 </td></tr></table>
-<p style="font-size:12px;color:#64748b;margin:12px 0 0">Automatische Nachricht von Deskly</p>
+<p style="font-size:12px;color:#64748b;margin:12px 0 0">Automatische Nachricht von Deskwise</p>
 </td></tr></table></body></html>`;
 }
 
@@ -74,10 +74,10 @@ export function reminderMail(name: string, monday: string, missing: string[]) {
   const kw = isoWeekNumber(monday);
   const href = `${config.publicUrl}/?w=${monday}`;
   return {
-    subject: `Deskly: Bitte trag deine Planung für KW ${kw} ein`,
+    subject: `Deskwise: Bitte trag deine Planung für KW ${kw} ein`,
     html: layout(
       `Hallo ${firstName(name)},`,
-      `<p style="margin:0 0 12px">für die <b>KW ${kw}</b> (${dayLabel(monday)} – ${dayLabel(addDays(monday, 4))}) fehlen in Deskly noch Einträge an folgenden Tagen:</p>
+      `<p style="margin:0 0 12px">für die <b>KW ${kw}</b> (${dayLabel(monday)} – ${dayLabel(addDays(monday, 4))}) fehlen in Deskwise noch Einträge an folgenden Tagen:</p>
 <p style="margin:0 0 12px;font-weight:600">${missing.map(dayLabel).join(' · ')}</p>
 <p style="margin:0">Trag bitte ein, ob du im Büro, im Homeoffice oder unterwegs bist – so sehen alle, wer wann da ist, und Plätze lassen sich besser planen.</p>`,
       { href, label: 'Planung eintragen' },
@@ -139,13 +139,13 @@ async function runConflictMails(log: (msg: string) => void) {
     try {
       await sendMail({
         to: u.email,
-        subject: `Deskly: Dein Serienplatz ist an ${days.length} ${days.length === 1 ? 'Tag' : 'Tagen'} belegt`,
+        subject: `Deskwise: Dein Serienplatz ist an ${days.length} ${days.length === 1 ? 'Tag' : 'Tagen'} belegt`,
         html: layout(
           `Hallo ${firstName(u.name)},`,
           `<p style="margin:0 0 12px">deine Serie am <b>${WEEKDAY_LONG[u.weekday]}</b> bucht <b>${esc(places.join(', '))}</b>. An folgenden Tagen hat eine ältere Serie diesen Platz:</p>
 <p style="margin:0 0 12px;font-weight:600">${days.map(dayLabel).join(' · ')}</p>
 <p style="margin:0">Du bist dort als <b>Büro ohne festen Platz</b> eingetragen. Wird der Platz frei, rückst du automatisch nach. Du kannst auch einen anderen Platz buchen.</p>`,
-          { href: `${config.publicUrl}/?w=${mondayOf(days[0])}`, label: 'In Deskly ansehen' },
+          { href: `${config.publicUrl}/?w=${mondayOf(days[0])}`, label: 'In Deskwise ansehen' },
         ),
       });
       await markNotified();

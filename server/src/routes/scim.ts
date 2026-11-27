@@ -7,11 +7,11 @@ import { deactivateUser } from '../users.js';
 import { publish } from '../events.js';
 
 // SCIM 2.0 (RFC 7643/7644) user provisioning for Microsoft Entra ID.
-//   Tenant URL:   https://<deskly>/scim/v2
+//   Tenant URL:   https://<deskwise>/scim/v2
 //   Secret token: API key with scope "scim" (Verwaltung → Microsoft 365)
 // Users are matched by userName (UPN) / e-mail, externalId (recommended: Entra objectId)
 // is stored and also used to link SSO logins. Deleting a user only deactivates it.
-// The enterprise extension's "department" becomes the Deskly team, the app roles
+// The enterprise extension's "department" becomes the Deskwise team, the app roles
 // ("roles", mapped from AppRoleAssignmentsComplex([appRoleAssignments])) decide who is admin.
 
 const BASE = '/scim/v2';
@@ -33,7 +33,7 @@ type Row = {
   created_at: Date;
 };
 
-/** The fields Deskly keeps from a SCIM user. undefined = not part of the request. */
+/** The fields Deskwise keeps from a SCIM user. undefined = not part of the request. */
 type Fields = {
   userName?: string;
   email?: string;
@@ -137,7 +137,7 @@ function applyPath(f: Fields, path: string, value: unknown, remove: boolean, kin
     const d = (v as Record<string, unknown>).department;
     if (d !== undefined) f.department = str(d) ?? null;
   }
-  // other attributes (phone numbers, addresses, ...) are not used by Deskly
+  // other attributes (phone numbers, addresses, ...) are not used by Deskwise
 }
 
 function fromPatch(body: Record<string, unknown>): Fields {
@@ -312,7 +312,7 @@ export function registerScimRoutes(app: FastifyInstance) {
         changePassword: { supported: false },
         sort: { supported: false },
         etag: { supported: false },
-        authenticationSchemes: [{ type: 'oauthbearertoken', name: 'Bearer Token', description: 'Deskly SCIM-Token' }],
+        authenticationSchemes: [{ type: 'oauthbearertoken', name: 'Bearer Token', description: 'Deskwise SCIM-Token' }],
       }),
     );
 
@@ -347,7 +347,7 @@ export function registerScimRoutes(app: FastifyInstance) {
       return send(reply, 200, toScim(await load(id)));
     });
 
-    // Deskly keeps history (bookings), so "delete" deactivates the user
+    // Deskwise keeps history (bookings), so "delete" deactivates the user
     scim.delete(`${BASE}/Users/:id`, async (req, reply) => {
       const id = userId(req);
       await load(id);

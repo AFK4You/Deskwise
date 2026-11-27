@@ -1,4 +1,4 @@
-# Deskly
+# Deskwise
 
 Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) – als Ersatz für presenc.io.
 
@@ -40,7 +40,7 @@ Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) �
 
 ## Lokale Entwicklung
 
-Voraussetzungen: Node.js 22, eine PostgreSQL-Datenbank (z. B. `docker run -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=deskly postgres:16-alpine`).
+Voraussetzungen: Node.js 22, eine PostgreSQL-Datenbank (z. B. `docker run -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=deskwise postgres:16-alpine`).
 
 ```bash
 npm install
@@ -64,7 +64,7 @@ Tests & Typprüfung: `npm test`, `npm run typecheck`.
 - **Produktiv in Azure (öffentlich, SSO, ohne VPN):** [docs/azure.md](docs/azure.md)
 - **Entra ID / Microsoft 365 anbinden (SSO, SCIM, Mail):** [docs/entra.md](docs/entra.md)
 
-Deskly wird im Produktivbetrieb **nur über HTTPS** ausgeliefert (Reverse Proxy wie Caddy oder Azure-Ingress). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
+Deskwise wird im Produktivbetrieb **nur über HTTPS** ausgeliefert (Reverse Proxy wie Caddy oder Azure-Ingress). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
 
 Konfiguration über Umgebungsvariablen, siehe [.env.example](.env.example).
 

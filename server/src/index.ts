@@ -62,7 +62,7 @@ app.addHook('onRequest', async (req, reply) => {
   if (!user) return reply.code(401).send({ error: 'Nicht angemeldet' });
   req.user = user;
   // CSRF protection: browsers cannot send custom headers cross-site without CORS.
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-deskly'] !== '1') {
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-deskwise'] !== '1') {
     return reply.code(403).send({ error: 'Ungültige Anfrage' });
   }
 });

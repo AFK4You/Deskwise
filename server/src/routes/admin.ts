@@ -242,8 +242,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
       try {
         await sendMail({
           to: req.user!.email,
-          subject: 'Deskly: Test-Mail',
-          html: '<p>Diese Test-Mail wurde von Deskly über Microsoft Graph verschickt. Der Mailversand funktioniert.</p>',
+          subject: 'Deskwise: Test-Mail',
+          html: '<p>Diese Test-Mail wurde von Deskwise über Microsoft Graph verschickt. Der Mailversand funktioniert.</p>',
         });
         return { ok: true, to: req.user!.email };
       } catch (err) {

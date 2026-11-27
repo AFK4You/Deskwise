@@ -1,7 +1,7 @@
 import { sql } from './db.js';
 
 // Live updates via Postgres LISTEN/NOTIFY, so it also works with several app replicas.
-const CHANNEL = 'deskly_events';
+const CHANNEL = 'deskwise_events';
 type Listener = (payload: string) => void;
 const listeners = new Set<Listener>();
 

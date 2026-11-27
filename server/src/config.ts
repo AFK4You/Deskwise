@@ -18,7 +18,7 @@ export const config = {
   port: Number(env.PORT ?? 3000),
   host: env.HOST ?? '0.0.0.0',
   logLevel: env.LOG_LEVEL ?? 'info',
-  databaseUrl: env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/deskly',
+  databaseUrl: env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/deskwise',
   databaseSsl: env.DATABASE_SSL === 'true',
   publicUrl,
   cookieSecure: publicUrl.startsWith('https://'),

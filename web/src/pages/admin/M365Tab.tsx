@@ -243,14 +243,14 @@ export function M365Tab() {
           </div>
         </div>
         <Note tone="warn">
-          Der Entra-Bereitstellungsdienst ruft Deskly aus dem Internet auf: Deskly muss unter <b>{info.publicUrl}</b> öffentlich per HTTPS mit einem gültigen (nicht
+          Der Entra-Bereitstellungsdienst ruft Deskwise aus dem Internet auf: Deskwise muss unter <b>{info.publicUrl}</b> öffentlich per HTTPS mit einem gültigen (nicht
           selbstsignierten) Zertifikat erreichbar sein.
         </Note>
       </Section>
 
       <Section icon={<Mail size={18} />} title="E-Mail über Microsoft 365" right={<Toggle checked={form.mailEnabled} onChange={(v) => set({ mailEnabled: v })} label="aktiv" />}>
         <Field label="Absender-Postfach (z. B. ein freigegebenes Postfach)">
-          <input className={inputCls} type="email" value={form.mailFrom} onChange={(e) => set({ mailFrom: e.target.value })} placeholder="deskly@firma.de" />
+          <input className={inputCls} type="email" value={form.mailFrom} onChange={(e) => set({ mailFrom: e.target.value })} placeholder="deskwise@firma.de" />
         </Field>
         <Toggle checked={form.conflictMails} onChange={(v) => set({ conflictMails: v })} label="Mail, wenn eine Serie ihren Platz an einem Tag nicht bekommt" />
         <div>

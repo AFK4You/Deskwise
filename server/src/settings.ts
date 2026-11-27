@@ -47,7 +47,7 @@ export type SectionName = keyof Sections;
 
 const SECRET_FIELDS: Record<string, string[]> = { m365: ['clientSecret'] };
 
-const key = createHash('sha256').update(`deskly-settings:${config.sessionSecret}`).digest();
+const key = createHash('sha256').update(`deskwise-settings:${config.sessionSecret}`).digest();
 
 function encrypt(plain: string): string {
   if (!plain) return '';

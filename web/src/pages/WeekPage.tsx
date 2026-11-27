@@ -36,10 +36,10 @@ export function WeekPage({ me }: { me: Me }) {
   const { data: meta } = useMeta();
   const desks = useDeskLabels();
 
-  const [teamId, setTeamId] = usePersisted<number | 0>('deskly.team', 0);
-  const [onlyMe, setOnlyMe] = usePersisted('deskly.onlyMe', false);
-  const [roomView, setRoomView] = usePersisted('deskly.roomView', false);
-  const [sort, setSort] = usePersisted<'name' | 'team' | 'office'>('deskly.sort', 'name');
+  const [teamId, setTeamId] = usePersisted<number | 0>('deskwise.team', 0);
+  const [onlyMe, setOnlyMe] = usePersisted('deskwise.onlyMe', false);
+  const [roomView, setRoomView] = usePersisted('deskwise.roomView', false);
+  const [sort, setSort] = usePersisted<'name' | 'team' | 'office'>('deskwise.sort', 'name');
   const [q, setQ] = useState('');
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const [toast, setToast] = useState<{ msg: string; kind?: 'info' | 'error' } | null>(null);

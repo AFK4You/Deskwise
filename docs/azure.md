@@ -1,6 +1,6 @@
 # Produktivbetrieb in Azure
 
-Ziel: Deskly öffentlich per HTTPS erreichbar, Anmeldung über Microsoft Entra ID (Firmenkonto, MFA/Conditional Access greifen automatisch) – kein VPN nötig.
+Ziel: Deskwise öffentlich per HTTPS erreichbar, Anmeldung über Microsoft Entra ID (Firmenkonto, MFA/Conditional Access greifen automatisch) – kein VPN nötig.
 
 ## Architektur
 
@@ -9,14 +9,14 @@ Mitarbeitende (Büro / Homeoffice / mobil)
         │ HTTPS
         ▼
 Azure Container Apps  ──►  Azure Database for PostgreSQL – Flexible Server
- (Deskly-Image, 1–3 Replikas,          (Burstable B1ms, Backups inkl.)
+ (Deskwise-Image, 1–3 Replikas,          (Burstable B1ms, Backups inkl.)
   automatisches TLS, Custom Domain)
         │ OIDC
         ▼
 Microsoft Entra ID (App-Registrierung)
 ```
 
-Deskly ist dafür vorbereitet: zustandsloser Container, Sessions und Live-Updates (LISTEN/NOTIFY) laufen über PostgreSQL, Migrationen sind replikasicher (Advisory Lock).
+Deskwise ist dafür vorbereitet: zustandsloser Container, Sessions und Live-Updates (LISTEN/NOTIFY) laufen über PostgreSQL, Migrationen sind replikasicher (Advisory Lock).
 
 Kosten grob: Container Apps (Consumption, 0.5 vCPU / 1 GB, dauerhaft 1 Replika) ca. 15–25 €/Monat, PostgreSQL B1ms ca. 15–20 €/Monat.
 
@@ -24,8 +24,8 @@ Kosten grob: Container Apps (Consumption, 0.5 vCPU / 1 GB, dauerhaft 1 Replika) 
 
 Entra Admin Center → *App-Registrierungen* → *Neue Registrierung*
 
-- Name: `Deskly`, Kontotyp: *Nur Konten in diesem Organisationsverzeichnis*
-- Umleitungs-URI (Web): `https://deskly.firma.de/api/auth/oidc/callback`
+- Name: `Deskwise`, Kontotyp: *Nur Konten in diesem Organisationsverzeichnis*
+- Umleitungs-URI (Web): `https://deskwise.firma.de/api/auth/oidc/callback`
 - Unter *Zertifikate & Geheimnisse* einen geheimen Clientschlüssel erstellen
 - App-Rollen, Zuweisung und Benutzer-Bereitstellung (SCIM): siehe [entra.md](entra.md)
 
@@ -45,25 +45,25 @@ Einfacher ist die Einrichtung in der App unter *Verwaltung → Microsoft 365* (s
 ## 2. Ressourcen anlegen (Azure CLI)
 
 ```bash
-RG=rg-deskly
+RG=rg-deskwise
 LOC=germanywestcentral
 az group create -n $RG -l $LOC
 ```
 
 ```bash
-az postgres flexible-server create -g $RG -n deskly-db -l $LOC --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 --admin-user deskly --admin-password '<DB-PASSWORT>' --public-access 0.0.0.0
+az postgres flexible-server create -g $RG -n deskwise-db -l $LOC --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 16 --admin-user deskwise --admin-password '<DB-PASSWORT>' --public-access 0.0.0.0
 ```
 
 ```bash
-az postgres flexible-server db create -g $RG -s deskly-db -d deskly
+az postgres flexible-server db create -g $RG -s deskwise-db -d deskwise
 ```
 
 ```bash
-az containerapp env create -g $RG -n deskly-env -l $LOC
+az containerapp env create -g $RG -n deskwise-env -l $LOC
 ```
 
 ```bash
-az containerapp create -g $RG -n deskly --environment deskly-env --image ghcr.io/afk4you/deskly:latest --registry-server ghcr.io --registry-username <github-user> --registry-password <PAT-mit-read:packages> --target-port 3000 --ingress external --min-replicas 1 --max-replicas 3 --cpu 0.5 --memory 1.0Gi --secrets db-url='postgres://deskly:<DB-PASSWORT>@deskly-db.postgres.database.azure.com:5432/deskly' session-secret='<openssl rand -hex 32>' oidc-secret='<Client-Secret>' --env-vars DATABASE_URL=secretref:db-url DATABASE_SSL=true SESSION_SECRET=secretref:session-secret PUBLIC_URL=https://deskly.firma.de OIDC_ISSUER=https://login.microsoftonline.com/<TENANT>/v2.0 OIDC_CLIENT_ID=<CLIENT-ID> OIDC_CLIENT_SECRET=secretref:oidc-secret OIDC_ALLOWED_DOMAINS=firma.de OIDC_ADMIN_ROLE=Admin LOCAL_AUTH=false TZ=Europe/Berlin
+az containerapp create -g $RG -n deskwise --environment deskwise-env --image ghcr.io/afk4you/deskwise:latest --registry-server ghcr.io --registry-username <github-user> --registry-password <PAT-mit-read:packages> --target-port 3000 --ingress external --min-replicas 1 --max-replicas 3 --cpu 0.5 --memory 1.0Gi --secrets db-url='postgres://deskwise:<DB-PASSWORT>@deskwise-db.postgres.database.azure.com:5432/deskwise' session-secret='<openssl rand -hex 32>' oidc-secret='<Client-Secret>' --env-vars DATABASE_URL=secretref:db-url DATABASE_SSL=true SESSION_SECRET=secretref:session-secret PUBLIC_URL=https://deskwise.firma.de OIDC_ISSUER=https://login.microsoftonline.com/<TENANT>/v2.0 OIDC_CLIENT_ID=<CLIENT-ID> OIDC_CLIENT_SECRET=secretref:oidc-secret OIDC_ALLOWED_DOMAINS=firma.de OIDC_ADMIN_ROLE=Admin LOCAL_AUTH=false TZ=Europe/Berlin
 ```
 
 `--public-access 0.0.0.0` erlaubt Zugriffe aus Azure-Diensten. Für mehr Abschottung: VNet-integriertes Container-Apps-Environment + private PostgreSQL.
@@ -71,21 +71,21 @@ az containerapp create -g $RG -n deskly --environment deskly-env --image ghcr.io
 ## 3. Eigene Domain + Zertifikat
 
 ```bash
-az containerapp hostname add -g $RG -n deskly --hostname deskly.firma.de
+az containerapp hostname add -g $RG -n deskwise --hostname deskwise.firma.de
 ```
 
 ```bash
-az containerapp hostname bind -g $RG -n deskly --hostname deskly.firma.de --environment deskly-env --validation-method CNAME
+az containerapp hostname bind -g $RG -n deskwise --hostname deskwise.firma.de --environment deskwise-env --validation-method CNAME
 ```
 
-(Vorher CNAME `deskly` → `<app>.<region>.azurecontainerapps.io` und TXT-Record laut Ausgabe setzen. Das Zertifikat ist kostenlos und wird automatisch erneuert.)
+(Vorher CNAME `deskwise` → `<app>.<region>.azurecontainerapps.io` und TXT-Record laut Ausgabe setzen. Das Zertifikat ist kostenlos und wird automatisch erneuert.)
 
 ## 4. Updates
 
 GitHub Actions baut bei jedem Push ein neues Image. Ausrollen:
 
 ```bash
-az containerapp update -g $RG -n deskly --image ghcr.io/afk4you/deskly:sha-<commit>
+az containerapp update -g $RG -n deskwise --image ghcr.io/afk4you/deskwise:sha-<commit>
 ```
 
 Kann später als zusätzlicher Job in `.github/workflows/ci.yml` automatisiert werden (Azure-Login per OIDC-Federation, ohne Passwort im Repo).

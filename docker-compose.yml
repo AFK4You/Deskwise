@@ -4,12 +4,12 @@
 #   docker compose --profile https up -d      # zusätzlich Caddy mit Let's Encrypt
 services:
   app:
-    image: ${DESKLY_IMAGE:-ghcr.io/afk4you/deskly:latest}
+    image: ${DESKWISE_IMAGE:-ghcr.io/afk4you/deskwise:latest}
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://deskly:${POSTGRES_PASSWORD}@db:5432/deskly
+      DATABASE_URL: postgres://deskwise:${POSTGRES_PASSWORD}@db:5432/deskwise
     ports:
       - "${APP_PORT:-3000}:3000"
     depends_on:
@@ -20,13 +20,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: deskly
-      POSTGRES_USER: deskly
+      POSTGRES_DB: deskwise
+      POSTGRES_USER: deskwise
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U deskly"]
+      test: ["CMD-SHELL", "pg_isready -U deskwise"]
       interval: 5s
       retries: 10
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { config } from './config.js';
 
-// Deskly is only supported behind HTTPS (Caddy, Azure ingress, ...). Over plain HTTP the
+// Deskwise is only supported behind HTTPS (Caddy, Azure ingress, ...). Over plain HTTP the
 // security headers (CSP upgrade-insecure-requests, HSTS, Secure cookies) break the app in
 // the browser – so instead of a blank page we show a clear error.
 //
@@ -18,13 +18,13 @@ function errorPage(): string {
   const target = config.publicUrl.startsWith('https://') ? config.publicUrl : null;
   const link = target
     ? `<p><a href="${escapeHtml(target)}/">Weiter zu ${escapeHtml(target)}</a></p>`
-    : '<p>Bitte Deskly hinter einem HTTPS-Reverse-Proxy betreiben und <code>PUBLIC_URL</code> auf die <code>https://</code>-Adresse setzen.</p>';
+    : '<p>Bitte Deskwise hinter einem HTTPS-Reverse-Proxy betreiben und <code>PUBLIC_URL</code> auf die <code>https://</code>-Adresse setzen.</p>';
   return `<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deskly – nur über HTTPS</title>
+<title>Deskwise – nur über HTTPS</title>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f8fafc; color: #0f172a;
          font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -36,7 +36,7 @@ function errorPage(): string {
 </head>
 <body>
 <main>
-  <h1>Deskly ist nur über HTTPS erreichbar</h1>
+  <h1>Deskwise ist nur über HTTPS erreichbar</h1>
   <p>Diese Seite wurde über unverschlüsseltes HTTP aufgerufen. Aus Sicherheitsgründen (Anmeldung, Sitzungs-Cookies) wird HTTP nicht unterstützt.</p>
   ${link}
 </main>
@@ -48,7 +48,7 @@ export function registerHttpsGuard(app: FastifyInstance): void {
   if (!config.isProd) return;
 
   if (!config.publicUrl.startsWith('https://')) {
-    app.log.warn(`PUBLIC_URL (${config.publicUrl}) is not https:// – Deskly will only show an error page. Run it behind an HTTPS reverse proxy.`);
+    app.log.warn(`PUBLIC_URL (${config.publicUrl}) is not https:// – Deskwise will only show an error page. Run it behind an HTTPS reverse proxy.`);
   }
 
   // req.protocol honours X-Forwarded-Proto from the reverse proxy (trustProxy is enabled).
@@ -58,7 +58,7 @@ export function registerHttpsGuard(app: FastifyInstance): void {
     if (EXEMPT.includes(path)) return;
 
     if (path.startsWith('/api/')) {
-      return reply.code(400).send({ error: 'Deskly ist nur über HTTPS erreichbar' });
+      return reply.code(400).send({ error: 'Deskwise ist nur über HTTPS erreichbar' });
     }
     return reply
       .code(400)

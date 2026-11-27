@@ -12,7 +12,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
     method: opts.method ?? 'GET',
     credentials: 'same-origin',
     headers: {
-      'x-deskly': '1',
+      'x-deskwise': '1',
       ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
     },
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

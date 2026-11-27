@@ -5,7 +5,7 @@ import { sql } from './db.js';
 import { createSession } from './auth.js';
 import { roleFromEntra, ssoConfig } from './settings.js';
 
-const STATE_COOKIE = 'deskly_oidc';
+const STATE_COOKIE = 'deskwise_oidc';
 const redirectUri = `${config.publicUrl}/api/auth/oidc/callback`;
 
 type Sso = NonNullable<Awaited<ReturnType<typeof ssoConfig>>>;

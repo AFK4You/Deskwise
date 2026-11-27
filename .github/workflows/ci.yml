@@ -18,7 +18,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: deskly
+          POSTGRES_DB: deskwise
         ports: ['5432:5432']
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     steps:
@@ -31,7 +31,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/deskly
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/deskwise
       - run: npm run build
 
   image:
@@ -49,7 +49,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/deskly
+          images: ghcr.io/${{ github.repository_owner }}/deskwise
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha

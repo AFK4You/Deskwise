@@ -11,7 +11,7 @@ type Place = { slot: Slot; room: string | null; desk: string | null };
 type Person = { name: string; slot: Slot; places: Place[] };
 type ScreenData = { day: string; holiday: string | null; total: number; people: Person[] };
 
-const STORAGE_KEY = 'deskly.screenKey';
+const STORAGE_KEY = 'deskwise.screenKey';
 const REFRESH_MS = 30_000;
 
 class InvalidKey extends Error {}
@@ -63,7 +63,7 @@ export function ScreenPage() {
   const [keyError, setKeyError] = useState('');
 
   useEffect(() => {
-    document.title = 'Deskly · Heute im Büro';
+    document.title = 'Deskwise · Heute im Büro';
   }, []);
 
   if (!key) {
@@ -104,7 +104,7 @@ function KeyForm({ error, onKey }: { error: string; onKey: (key: string) => void
       await fetchToday(k); // validate before storing
       onKey(k);
     } catch (e2) {
-      setErr(e2 instanceof InvalidKey ? 'Dieser API-Key ist ungültig.' : 'Deskly ist gerade nicht erreichbar. Bitte später erneut versuchen.');
+      setErr(e2 instanceof InvalidKey ? 'Dieser API-Key ist ungültig.' : 'Deskwise ist gerade nicht erreichbar. Bitte später erneut versuchen.');
     } finally {
       setBusy(false);
     }
@@ -114,7 +114,7 @@ function KeyForm({ error, onKey }: { error: string; onKey: (key: string) => void
     <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4 text-slate-100">
       <form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-slate-900 p-8 shadow-2xl ring-1 ring-white/10">
         <div className="mb-6 flex items-center gap-2 text-lg font-bold">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" /> Deskly · Office-Screen
+          <img src="/favicon.svg" alt="" className="h-7 w-7" /> Deskwise · Office-Screen
         </div>
         <label className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-300">
           <KeyRound size={15} /> API-Key
@@ -123,7 +123,7 @@ function KeyForm({ error, onKey }: { error: string; onKey: (key: string) => void
           className="w-full rounded-lg bg-slate-800 px-3 py-2.5 font-mono text-sm text-white outline-none ring-1 ring-inset ring-white/10 placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500"
           type="password"
           autoComplete="off"
-          placeholder="dsk_…"
+          placeholder="dwk_…"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           required
@@ -187,7 +187,7 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
     <div className="flex h-screen cursor-none flex-col overflow-hidden bg-slate-950 text-slate-100">
       <header className="border-b border-white/10 px-12 pb-8 pt-12">
         <div className="flex items-center gap-2 text-xl font-semibold text-slate-400">
-          <img src="/favicon.svg" alt="" className="h-7 w-7" /> Deskly
+          <img src="/favicon.svg" alt="" className="h-7 w-7" /> Deskwise
         </div>
         <div className="mt-6 text-[9rem] font-bold leading-none tabular-nums tracking-tight">{time(now)}</div>
         <div className="mt-3 text-4xl text-slate-300">{dayLong(day)}</div>
@@ -203,7 +203,7 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
 
       <main ref={mainRef} className="min-h-0 flex-1 overflow-hidden px-12 py-6">
         {!data ? (
-          <div className="mt-24 text-center text-3xl text-slate-500">{offline ? 'Deskly ist nicht erreichbar …' : 'Lade …'}</div>
+          <div className="mt-24 text-center text-3xl text-slate-500">{offline ? 'Deskwise ist nicht erreichbar …' : 'Lade …'}</div>
         ) : people.length === 0 ? (
           <div className="mt-32 text-center text-4xl font-semibold leading-snug text-slate-300">
             {data.holiday ? `Feiertag: ${data.holiday}` : 'Heute ist niemand im Büro eingetragen.'}

@@ -8,7 +8,7 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** Creates a new key. The plain key is returned once and never stored. */
 export async function createApiKey(name: string, scope: ApiKeyScope, createdBy: number) {
-  const key = `dsk_${randomBytes(24).toString('base64url')}`;
+  const key = `dwk_${randomBytes(24).toString('base64url')}`;
   const prefix = key.slice(0, 10);
   const [row] = await sql<{ id: number }[]>`
     insert into api_keys (name, key_hash, prefix, scope, created_by)
@@ -20,7 +20,7 @@ export async function createApiKey(name: string, scope: ApiKeyScope, createdBy: 
 export async function verifyApiKey(req: FastifyRequest, scope: ApiKeyScope): Promise<number | null> {
   const auth = req.headers.authorization ?? '';
   const key = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!key.startsWith('dsk_') || key.length > 100) return null;
+  if (!key.startsWith('dwk_') || key.length > 100) return null;
   const [row] = await sql<{ id: number }[]>`
     select id from api_keys where key_hash = ${sha256(key)} and scope = ${scope}`;
   if (!row) return null;

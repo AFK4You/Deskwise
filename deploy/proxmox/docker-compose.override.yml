@@ -1,5 +1,5 @@
 # Ergänzung zu docker-compose.yml für den internen Betrieb mit eigenem Zertifikat.
-# Wird von install.sh nach /opt/deskly kopiert und von Docker Compose automatisch geladen.
+# Wird von install.sh nach /opt/deskwise kopiert und von Docker Compose automatisch geladen.
 # Voraussetzung in .env: COMPOSE_PROFILES=https und DOMAIN=<dns-name>
 services:
   app:

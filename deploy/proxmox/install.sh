@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Deskly auf einem frischen Debian-12/13-LXC oder einer VM (Proxmox) installieren – mit HTTPS
+# Deskwise auf einem frischen Debian-12/13-LXC oder einer VM (Proxmox) installieren – mit HTTPS
 # über Caddy und eigenem Zertifikat.
 #
-# Repo nach /opt/deskly kopieren/klonen, dann als root:
-#   DESKLY_DOMAIN=deskly.firma.local bash /opt/deskly/deploy/proxmox/install.sh
+# Repo nach /opt/deskwise kopieren/klonen, dann als root:
+#   DESKWISE_DOMAIN=deskwise.firma.local bash /opt/deskwise/deploy/proxmox/install.sh
 #
-# DESKLY_DOMAIN: DNS-Name, unter dem Deskly erreichbar ist (Standard: FQDN des Containers).
+# DESKWISE_DOMAIN: DNS-Name, unter dem Deskwise erreichbar ist (Standard: FQDN des Containers).
 # LXC-Hinweis: Container mit den Features "nesting=1" und "keyctl=1" anlegen, sonst läuft Docker nicht.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-DIR=/opt/deskly
-DOMAIN=${DESKLY_DOMAIN:-$(hostname -f)}
+DIR=/opt/deskwise
+DOMAIN=${DESKWISE_DOMAIN:-$(hostname -f)}
 IP=$(hostname -I | awk '{print $1}')
 
 if ! command -v docker >/dev/null; then
@@ -37,7 +37,7 @@ echo "==> HTTPS-Konfiguration (Caddy)"
 for f in Caddyfile docker-compose.override.yml; do
   [ -f "$f" ] || cp "$HERE/$f" "$f"
 done
-[ -f certs/deskly.crt ] || bash "$HERE/make-cert.sh" "$DOMAIN" "$IP"
+[ -f certs/deskwise.crt ] || bash "$HERE/make-cert.sh" "$DOMAIN" "$IP"
 
 if [ ! -f .env ]; then
   echo "==> .env erzeugen"
@@ -51,7 +51,7 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '/+=')
 SEED_DEMO=true
 HOLIDAY_STATE=
-DESKLY_IMAGE=${DESKLY_IMAGE:-ghcr.io/afk4you/deskly:latest}
+DESKWISE_IMAGE=${DESKWISE_IMAGE:-ghcr.io/afk4you/deskwise:latest}
 TZ=Europe/Berlin
 EOF
   )
@@ -60,7 +60,7 @@ fi
 echo "==> Image holen oder lokal bauen"
 if ! docker compose pull app 2>/dev/null; then
   echo "    Registry nicht erreichbar (privates Image?) – baue lokal"
-  sed -i 's#^DESKLY_IMAGE=.*#DESKLY_IMAGE=deskly:local#' .env
+  sed -i 's#^DESKWISE_IMAGE=.*#DESKWISE_IMAGE=deskwise:local#' .env
   docker compose build app
 fi
 
@@ -68,6 +68,6 @@ echo "==> Starten"
 docker compose up -d
 
 echo
-echo "Deskly läuft auf: https://${DOMAIN}  (Port 80 leitet auf HTTPS weiter)"
+echo "Deskwise läuft auf: https://${DOMAIN}  (Port 80 leitet auf HTTPS weiter)"
 echo "Admin-Login:      $(grep '^ADMIN_EMAIL=' .env | cut -d= -f2) / $(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2)"
 echo "Zertifikat:       $DIR/certs/ca.crt auf den Clients als vertrauenswürdig importieren"

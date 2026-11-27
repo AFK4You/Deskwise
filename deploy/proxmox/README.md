@@ -1,6 +1,6 @@
 # Deployment auf Proxmox (intern, HTTPS mit eigenem Zertifikat)
 
-Deskly läuft als drei Container per Docker Compose: App, PostgreSQL und Caddy als HTTPS-Proxy. Caddy nutzt ein selbst erzeugtes Zertifikat (eigene kleine CA), damit funktioniert HTTPS auch in internen Netzen ohne öffentlichen DNS-Namen bzw. Let's Encrypt. Über reines HTTP ist Deskly bewusst nicht nutzbar – Port 80 leitet nur auf HTTPS weiter.
+Deskwise läuft als drei Container per Docker Compose: App, PostgreSQL und Caddy als HTTPS-Proxy. Caddy nutzt ein selbst erzeugtes Zertifikat (eigene kleine CA), damit funktioniert HTTPS auch in internen Netzen ohne öffentlichen DNS-Namen bzw. Let's Encrypt. Über reines HTTP ist Deskwise bewusst nicht nutzbar – Port 80 leitet nur auf HTTPS weiter.
 
 ## 1. LXC anlegen
 
@@ -9,12 +9,12 @@ Deskly läuft als drei Container per Docker Compose: App, PostgreSQL und Caddy a
 | Template | `debian-13-standard` (oder `debian-12-standard`) |
 | CPU / RAM / Disk | 2 Kerne · 2 GB RAM + 1 GB Swap (für den lokalen Image-Build) · 16 GB |
 | Features | **nesting=1, keyctl=1** (sonst startet Docker im unprivilegierten LXC nicht) |
-| Netzwerk | feste IP, DNS-Eintrag für den gewünschten Namen (z. B. `deskly.firma.local`) |
+| Netzwerk | feste IP, DNS-Eintrag für den gewünschten Namen (z. B. `deskwise.firma.local`) |
 
 Per Shell auf dem Proxmox-Host (IDs/Storage/Netz anpassen; `keyctl` darf nur `root@pam` setzen, nicht ein API-Token):
 
 ```bash
-pct create 120 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst --hostname deskly \
+pct create 120 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst --hostname deskwise \
   --cores 2 --memory 2048 --swap 1024 --rootfs local-zfs:16 \
   --net0 name=eth0,bridge=vmbr0,ip=10.0.0.31/24,gw=10.0.0.1 \
   --features nesting=1,keyctl=1 --unprivileged 1 --onboot 1 --start 1
@@ -22,21 +22,21 @@ pct create 120 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst --hostname d
 
 ## 2. Repo in den Container kopieren
 
-Das komplette Repo nach `/opt/deskly` (z. B. `git clone` mit Deploy-Key oder per `tar`/`scp` von einem Rechner mit Zugriff). Eine `.env` wird nicht mitkopiert.
+Das komplette Repo nach `/opt/deskwise` (z. B. `git clone` mit Deploy-Key oder per `tar`/`scp` von einem Rechner mit Zugriff). Eine `.env` wird nicht mitkopiert.
 
 ## 3. Installieren
 
 ```bash
-DESKLY_DOMAIN=deskly.firma.local bash /opt/deskly/deploy/proxmox/install.sh
+DESKWISE_DOMAIN=deskwise.firma.local bash /opt/deskwise/deploy/proxmox/install.sh
 ```
 
 Das Skript
 
 - installiert Docker,
-- legt `Caddyfile` und `docker-compose.override.yml` in `/opt/deskly` ab,
-- erzeugt mit `make-cert.sh` eine eigene CA und ein Server-Zertifikat für den DNS-Namen, den Kurznamen und die IP (`/opt/deskly/certs/`),
+- legt `Caddyfile` und `docker-compose.override.yml` in `/opt/deskwise` ab,
+- erzeugt mit `make-cert.sh` eine eigene CA und ein Server-Zertifikat für den DNS-Namen, den Kurznamen und die IP (`/opt/deskwise/certs/`),
 - erzeugt eine `.env` mit zufälligen Secrets, Demo-Daten und Admin-Login,
-- holt das Image von `ghcr.io/afk4you/deskly` – ist das (private) Image nicht erreichbar, wird es lokal gebaut (`DESKLY_IMAGE=deskly:local`),
+- holt das Image von `ghcr.io/afk4you/deskwise` – ist das (private) Image nicht erreichbar, wird es lokal gebaut (`DESKWISE_IMAGE=deskwise:local`),
 - startet alles und gibt URL und Login aus.
 
 Für ghcr bei privatem Repo vorher einmalig anmelden (Personal access token *classic* mit Scope `read:packages`):
@@ -47,27 +47,27 @@ echo <TOKEN> | docker login ghcr.io -u <github-user> --password-stdin
 
 ## 4. Zertifikat auf den Clients vertrauen
 
-`/opt/deskly/certs/ca.crt` auf die Clients kopieren und als **vertrauenswürdige Stammzertifizierungsstelle** importieren:
+`/opt/deskwise/certs/ca.crt` auf die Clients kopieren und als **vertrauenswürdige Stammzertifizierungsstelle** importieren:
 
 - **Windows:** Doppelklick → Zertifikat installieren → Lokaler Computer → „Vertrauenswürdige Stammzertifizierungsstellen“ (oder per GPO verteilen)
 - **macOS:** Schlüsselbundverwaltung → System → `ca.crt` hineinziehen → Doppelklick → „Immer vertrauen“
 - **Firefox:** Einstellungen → Datenschutz & Sicherheit → Zertifikate anzeigen → Zertifizierungsstellen → Importieren
 - **iOS/Android:** Profil bzw. CA-Zertifikat installieren und (iOS) unter Info → Zertifikatsvertrauenseinstellungen aktivieren
 
-Ohne Import zeigt der Browser eine Zertifikatswarnung, Deskly funktioniert nach dem Bestätigen trotzdem.
+Ohne Import zeigt der Browser eine Zertifikatswarnung, Deskwise funktioniert nach dem Bestätigen trotzdem.
 
 ## 5. Updates
 
 Mit `ghcr`-Image:
 
 ```bash
-cd /opt/deskly && docker compose pull && docker compose up -d
+cd /opt/deskwise && docker compose pull && docker compose up -d
 ```
 
-Lokal gebautes Image: neuen Code nach `/opt/deskly` kopieren (`.env`, `Caddyfile`, `docker-compose.override.yml` und `certs/` bleiben erhalten), dann:
+Lokal gebautes Image: neuen Code nach `/opt/deskwise` kopieren (`.env`, `Caddyfile`, `docker-compose.override.yml` und `certs/` bleiben erhalten), dann:
 
 ```bash
-cd /opt/deskly && docker compose build app && docker compose up -d
+cd /opt/deskwise && docker compose build app && docker compose up -d
 ```
 
 Datenbank-Migrationen laufen beim Start automatisch.
@@ -77,17 +77,17 @@ Datenbank-Migrationen laufen beim Start automatisch.
 Das Server-Zertifikat gilt 825 Tage (Maximum für Apple-Geräte), die CA 10 Jahre. Erneuern – die CA bleibt dabei gleich, Clients müssen nichts neu importieren:
 
 ```bash
-cd /opt/deskly && bash deploy/proxmox/make-cert.sh deskly.firma.local 10.0.0.31 && docker compose restart caddy
+cd /opt/deskwise && bash deploy/proxmox/make-cert.sh deskwise.firma.local 10.0.0.31 && docker compose restart caddy
 ```
 
 ## 7. Backup
 
 ```bash
-docker compose exec -T db pg_dump -U deskly deskly | gzip > deskly-$(date +%F).sql.gz
+docker compose exec -T db pg_dump -U deskwise deskwise | gzip > deskwise-$(date +%F).sql.gz
 ```
 
 Zusätzlich greift das normale Proxmox-Backup (vzdump) des LXC.
 
 ## Öffentlich erreichbar mit Let's Encrypt (optional)
 
-Statt des eigenen Zertifikats: `docker-compose.override.yml` und `Caddyfile` aus `/opt/deskly` entfernen, öffentlichen DNS-Namen auf die IP zeigen lassen, Ports 80/443 weiterleiten, in `.env` `DOMAIN=` und `PUBLIC_URL=https://…` setzen. Caddy holt dann automatisch ein Let's-Encrypt-Zertifikat (`docker compose up -d`).
+Statt des eigenen Zertifikats: `docker-compose.override.yml` und `Caddyfile` aus `/opt/deskwise` entfernen, öffentlichen DNS-Namen auf die IP zeigen lassen, Ports 80/443 weiterleiten, in `.env` `DOMAIN=` und `PUBLIC_URL=https://…` setzen. Caddy holt dann automatisch ein Let's-Encrypt-Zertifikat (`docker compose up -d`).

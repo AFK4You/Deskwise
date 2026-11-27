@@ -1,5 +1,5 @@
 {
-  "name": "@deskly/web",
+  "name": "@deskwise/web",
   "private": true,
   "type": "module",
   "scripts": {
