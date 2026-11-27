@@ -180,8 +180,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
           ssoEnabled: z.boolean().optional(),
           ssoLabel: z.string().trim().max(100).optional(),
           allowedDomains: domainList.optional(),
-          adminEmails: domainList.optional(),
-          autoProvision: z.boolean().optional(),
+          adminRole: z.string().trim().min(1).max(100).optional(),
           mailEnabled: z.boolean().optional(),
           mailFrom: z.string().trim().toLowerCase().max(200).optional(),
           conflictMails: z.boolean().optional(),
@@ -214,7 +213,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       }
       try {
         const sso = await ssoConfig();
-        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminEmails: [], autoProvision: true });
+        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminRole: '' });
         checks.push({ name: 'Anmeldung (OIDC)', ok: true, detail: `Tenant gefunden${sso ? ', SSO ist aktiv' : ', SSO ist noch ausgeschaltet'} · Redirect-URI ${r.redirectUri}` });
       } catch (err) {
         checks.push({ name: 'Anmeldung (OIDC)', ok: false, detail: `Tenant nicht gefunden: ${(err as Error).message}` });

@@ -12,8 +12,7 @@ type M365 = {
   ssoEnabled: boolean;
   ssoLabel: string;
   allowedDomains: string[];
-  adminEmails: string[];
-  autoProvision: boolean;
+  adminRole: string;
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
@@ -79,7 +78,7 @@ export function M365Tab() {
   const { data: info } = useQuery({ queryKey: ['admin', 'm365'], queryFn: () => api<Info>('/api/admin/m365') });
   const { data: keys } = useQuery({ queryKey: ['admin', 'api-keys'], queryFn: () => api<ApiKey[]>('/api/admin/api-keys') });
 
-  const [form, setForm] = useState<M365 & { clientSecret: string; domainsText: string; adminsText: string }>();
+  const [form, setForm] = useState<M365 & { clientSecret: string; domainsText: string }>();
   const [rem, setRem] = useState<Reminder>();
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
@@ -88,7 +87,7 @@ export function M365Tab() {
 
   useEffect(() => {
     if (info && !form) {
-      setForm({ ...info.m365, clientSecret: '', domainsText: info.m365.allowedDomains.join(', '), adminsText: info.m365.adminEmails.join(', ') });
+      setForm({ ...info.m365, clientSecret: '', domainsText: info.m365.allowedDomains.join(', ') });
       setRem(info.reminder);
     }
   }, [info, form]);
@@ -120,8 +119,7 @@ export function M365Tab() {
         ssoEnabled: form.ssoEnabled,
         ssoLabel: form.ssoLabel,
         allowedDomains: list(form.domainsText),
-        adminEmails: list(form.adminsText),
-        autoProvision: form.autoProvision,
+        adminRole: form.adminRole,
         mailEnabled: form.mailEnabled,
         mailFrom: form.mailFrom,
         conflictMails: form.conflictMails,
@@ -183,10 +181,14 @@ export function M365Tab() {
             <input className={inputCls} value={form.domainsText} onChange={(e) => set({ domainsText: e.target.value })} placeholder="firma.de, firma.com" />
           </Field>
         </div>
-        <Field label="Admin-Konten (bekommen beim Anlegen Admin-Rechte)">
-          <input className={inputCls} value={form.adminsText} onChange={(e) => set({ adminsText: e.target.value })} placeholder="it@firma.de" />
+        <Field label="Wert der App-Rolle für Administratoren">
+          <input className={`${inputCls} font-mono`} value={form.adminRole} onChange={(e) => set({ adminRole: e.target.value })} placeholder="Admin" />
         </Field>
-        <Toggle checked={form.autoProvision} onChange={(v) => set({ autoProvision: v })} label="Unbekannte Benutzer beim ersten Login automatisch anlegen" />
+        <Note>
+          Wer Admin ist, steuert Entra über <b>App-Rollen</b>: Benutzer bzw. Gruppen mit dieser Rolle werden Admins, alle anderen zugewiesenen
+          Benutzer normale Benutzer. Die Rolle wird bei jeder Anmeldung und per SCIM abgeglichen. Angemeldet werden können nur Benutzer, die
+          per SCIM angelegt wurden – unbekannte Konten werden abgewiesen.
+        </Note>
         {form.ssoEnabled && info.localAuth && (
           <Note>Solange SSO aktiv ist, können sich nur Administratoren zusätzlich mit lokalem Passwort anmelden (Notzugang, falls Entra nicht erreichbar ist).</Note>
         )}

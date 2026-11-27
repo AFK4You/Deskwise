@@ -5,6 +5,7 @@ Deskly nutzt **eine** App-Registrierung für drei Dinge:
 | Funktion | Wie | Braucht |
 |---|---|---|
 | **Anmeldung (SSO)** | OpenID Connect | Umleitungs-URI, Client-Secret |
+| **Wer darf rein, wer ist Admin** | App-Rollen *User* und *Admin*, Gruppen in der Unternehmensanwendung zugewiesen | Gruppenzuweisung erfordert Entra ID P1/P2 |
 | **Benutzer automatisch anlegen/deaktivieren** | SCIM 2.0 (Entra → Deskly) | Unternehmensanwendung → Bereitstellung, Deskly **öffentlich per HTTPS mit gültigem Zertifikat** |
 | **E-Mails** (Wochen-Erinnerung, Platz-Konflikt) | Microsoft Graph `sendMail` (kein SMTP) | Anwendungsberechtigung `Mail.Send`, Absender-Postfach |
 
@@ -53,14 +54,38 @@ Danach in der App-Registrierung:
 
 Die delegierten Berechtigungen `openid`, `email`, `profile` (Standard `User.Read`) reichen für die Anmeldung.
 
+5. **App-Rollen → App-Rolle erstellen**, zweimal:
+
+   | Anzeigename | Zulässige Mitgliedstypen | Wert | Beschreibung |
+   |---|---|---|---|
+   | User | Benutzer/Gruppen | `User` | Darf Deskly nutzen |
+   | Admin | Benutzer/Gruppen | `Admin` | Darf Deskly verwalten |
+
+   Der Wert `Admin` muss mit „Wert der App-Rolle für Administratoren“ in Deskly übereinstimmen.
+
+## 1b. Zugriff über Gruppen steuern
+
+Zwei Sicherheitsgruppen anlegen, z. B. **Desk User** (alle, die Deskly nutzen) und **Desk Admin** (Verwaltung).
+
+Entra Admin Center → **Unternehmensanwendungen → Deskly**
+
+1. **Eigenschaften → Zuweisung erforderlich = Ja** (nur zugewiesene Benutzer können sich anmelden und werden bereitgestellt).
+2. **Benutzer und Gruppen → Benutzer/Gruppe hinzufügen**:
+   - Gruppe *Desk User* → Rolle **User**
+   - Gruppe *Desk Admin* → Rolle **Admin**
+
+Beispiel: Benutzer A ist in *Desk User* → normaler Benutzer. Benutzer B ist in *Desk User* und *Desk Admin* → Admin. Fällt B aus *Desk Admin* heraus, wird er beim nächsten Login bzw. SCIM-Abgleich wieder normaler Benutzer; fällt jemand aus allen Gruppen, wird er deaktiviert.
+
+Gruppen einer Unternehmensanwendung zuzuweisen erfordert **Entra ID P1 oder P2** (z. B. in Microsoft 365 E3/E5 oder Business Premium enthalten). Ohne P1 lassen sich nur einzelne Benutzer zuweisen.
+
 ## 2. In Deskly eintragen
 
 **Verwaltung → Microsoft 365**
 
 1. Verzeichnis-ID, Anwendungs-ID, Clientschlüssel eintragen → **Speichern & Verbindung testen**. Alle Punkte sollten grün sein (Mail.Send siehe Schritt 3).
-2. **Anmeldung mit Microsoft** aktivieren, erlaubte Domains (`firma.de`) und Admin-Konten (`it@firma.de`) eintragen → Speichern.
+2. **Anmeldung mit Microsoft** aktivieren, erlaubte Domains (`firma.de`) eintragen, „Wert der App-Rolle für Administratoren“ prüfen (`Admin`) → Speichern.
    Ab jetzt melden sich Benutzer mit dem Microsoft-Konto an. Lokale Passwörter funktionieren nur noch für Administratoren (Notzugang unter „Notfallzugang für Administratoren“ auf der Login-Seite). Mit `LOCAL_AUTH=false` in der `.env` ist auch der Notzugang aus.
-3. Unternehmensanwendung → **Eigenschaften → Zuweisung erforderlich = Ja** und die Gruppe(n) zuweisen, die Deskly nutzen dürfen.
+3. Anmelden kann sich nur, wer per SCIM angelegt wurde (Schritt 4) – SSO legt keine Konten an. Bis dahin ist der lokale Notfall-Admin der Zugang.
 
 ## 3. Mail-Absender (Microsoft 365)
 
@@ -104,14 +129,15 @@ Entra Admin Center → **Unternehmensanwendungen → Deskly → Bereitstellung**
      | `givenName` / `surname` | `name.givenName` / `name.familyName` | optional |
      | **`objectId`** | **`externalId`** | Standard ist `mailNickname` – auf `objectId` ändern, damit SSO-Anmeldungen sicher dem richtigen Konto zugeordnet werden |
      | `department` | `urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department` | wird zum **Team** in Deskly (wird bei Bedarf angelegt) |
+     | **`AppRoleAssignmentsComplex([appRoleAssignments])`** (Zuordnungstyp *Ausdruck*) | **`roles`** | neue Zuordnung hinzufügen; überträgt die App-Rollen → Admin-Recht |
 
      Andere Zuordnungen (Telefon, Adresse, …) kann man entfernen; Deskly ignoriert sie.
-4. **Einstellungen → Bereich: Nur zugewiesene Benutzer und Gruppen**, dann unter *Benutzer und Gruppen* die Deskly-Gruppe zuweisen.
+4. **Einstellungen → Bereich: Nur zugewiesene Benutzer und Gruppen** (die Gruppen aus Schritt 1b).
 5. Zum Testen: **Bei Bedarf bereitstellen** für einen Benutzer, danach **Bereitstellung starten** (Entra synchronisiert dann etwa alle 40 Minuten).
 
 Verhalten in Deskly:
 
-- Neue Benutzer erscheinen sofort in der Wochenübersicht (Rolle *Benutzer*; Admin, wenn unter „Admin-Konten“ eingetragen).
+- Neue Benutzer erscheinen sofort in der Wochenübersicht; Admin ist, wer die App-Rolle *Admin* hat (auch über eine Gruppe). Rolle und Team sind in Deskly dann nicht mehr von Hand änderbar.
 - Bereits vorhandene Benutzer (manuell angelegt oder per SSO-Login entstanden) werden über E-Mail/UPN **übernommen**, nicht doppelt angelegt.
 - Name, E-Mail und Team werden aktualisiert. Das Team kann der Benutzer selbst nicht ändern.
 - Verliert jemand die Zuweisung oder wird in Entra deaktiviert/gelöscht, wird er in Deskly **deaktiviert**: Anmeldung gesperrt, Serien und zukünftige Buchungen entfernt (Plätze werden frei), vergangene Buchungen bleiben als Historie.
@@ -123,7 +149,8 @@ Verhalten in Deskly:
 |---|---|
 | Login-Seite: „Die Anmeldung mit Microsoft ist nicht richtig eingerichtet“ | Verzeichnis-ID falsch oder `login.microsoftonline.com` vom Server nicht erreichbar → Verbindungstest |
 | Microsoft meldet `AADSTS50011` (Redirect URI) | Umleitungs-URI in der App-Registrierung muss exakt der in Deskly angezeigten entsprechen (`PUBLIC_URL`) |
-| Login: „Dein Konto ist hier nicht freigeschaltet“ | „Unbekannte Benutzer automatisch anlegen“ ist aus und der Benutzer wurde noch nicht per SCIM angelegt |
+| Login: „Dein Konto ist hier nicht freigeschaltet“ | Der Benutzer wurde (noch) nicht per SCIM angelegt – Zuweisung prüfen bzw. *Bei Bedarf bereitstellen* |
+| Admin-Recht kommt nicht an | App-Rolle *Admin* zugewiesen? Zuordnung `AppRoleAssignmentsComplex` → `roles` vorhanden? Wert stimmt mit Deskly überein? |
 | Login: „Deine E-Mail-Domain ist nicht zugelassen“ | Domain unter „Erlaubte E-Mail-Domains“ ergänzen |
 | SCIM „Verbindung testen“ schlägt fehl | Deskly nicht öffentlich erreichbar, Zertifikat nicht vertrauenswürdig oder Token falsch/gelöscht |
 | Test-Mail: 403 | Mail.Send fehlt bzw. Exchange-Beschränkung schließt das Absender-Postfach aus (`Test-ServicePrincipalAuthorization`) |

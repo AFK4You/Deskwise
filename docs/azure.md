@@ -27,7 +27,7 @@ Entra Admin Center → *App-Registrierungen* → *Neue Registrierung*
 - Name: `Deskly`, Kontotyp: *Nur Konten in diesem Organisationsverzeichnis*
 - Umleitungs-URI (Web): `https://deskly.firma.de/api/auth/oidc/callback`
 - Unter *Zertifikate & Geheimnisse* einen geheimen Clientschlüssel erstellen
-- Optional unter *Unternehmensanwendungen → Deskly → Eigenschaften*: „Zuweisung erforderlich“ = Ja und Gruppe zuweisen
+- App-Rollen, Zuweisung und Benutzer-Bereitstellung (SCIM): siehe [entra.md](entra.md)
 
 Werte für die Konfiguration:
 
@@ -36,11 +36,11 @@ OIDC_ISSUER=https://login.microsoftonline.com/<Verzeichnis-ID>/v2.0
 OIDC_CLIENT_ID=<Anwendungs-ID>
 OIDC_CLIENT_SECRET=<Geheimer Schlüssel>
 OIDC_ALLOWED_DOMAINS=firma.de
-OIDC_ADMIN_EMAILS=it@firma.de
+OIDC_ADMIN_ROLE=Admin
 LOCAL_AUTH=false
 ```
 
-Neue Mitarbeitende werden beim ersten SSO-Login automatisch angelegt (`OIDC_AUTO_PROVISION`). Bestehende lokale Konten werden über die E-Mail-Adresse verknüpft.
+Einfacher ist die Einrichtung in der App unter *Verwaltung → Microsoft 365* (siehe [entra.md](entra.md)). Benutzer werden per SCIM aus Entra angelegt; die Anmeldung legt keine Konten an.
 
 ## 2. Ressourcen anlegen (Azure CLI)
 
@@ -63,7 +63,7 @@ az containerapp env create -g $RG -n deskly-env -l $LOC
 ```
 
 ```bash
-az containerapp create -g $RG -n deskly --environment deskly-env --image ghcr.io/afk4you/deskly:latest --registry-server ghcr.io --registry-username <github-user> --registry-password <PAT-mit-read:packages> --target-port 3000 --ingress external --min-replicas 1 --max-replicas 3 --cpu 0.5 --memory 1.0Gi --secrets db-url='postgres://deskly:<DB-PASSWORT>@deskly-db.postgres.database.azure.com:5432/deskly' session-secret='<openssl rand -hex 32>' oidc-secret='<Client-Secret>' --env-vars DATABASE_URL=secretref:db-url DATABASE_SSL=true SESSION_SECRET=secretref:session-secret PUBLIC_URL=https://deskly.firma.de OIDC_ISSUER=https://login.microsoftonline.com/<TENANT>/v2.0 OIDC_CLIENT_ID=<CLIENT-ID> OIDC_CLIENT_SECRET=secretref:oidc-secret OIDC_ALLOWED_DOMAINS=firma.de OIDC_ADMIN_EMAILS=it@firma.de LOCAL_AUTH=false TZ=Europe/Berlin
+az containerapp create -g $RG -n deskly --environment deskly-env --image ghcr.io/afk4you/deskly:latest --registry-server ghcr.io --registry-username <github-user> --registry-password <PAT-mit-read:packages> --target-port 3000 --ingress external --min-replicas 1 --max-replicas 3 --cpu 0.5 --memory 1.0Gi --secrets db-url='postgres://deskly:<DB-PASSWORT>@deskly-db.postgres.database.azure.com:5432/deskly' session-secret='<openssl rand -hex 32>' oidc-secret='<Client-Secret>' --env-vars DATABASE_URL=secretref:db-url DATABASE_SSL=true SESSION_SECRET=secretref:session-secret PUBLIC_URL=https://deskly.firma.de OIDC_ISSUER=https://login.microsoftonline.com/<TENANT>/v2.0 OIDC_CLIENT_ID=<CLIENT-ID> OIDC_CLIENT_SECRET=secretref:oidc-secret OIDC_ALLOWED_DOMAINS=firma.de OIDC_ADMIN_ROLE=Admin LOCAL_AUTH=false TZ=Europe/Berlin
 ```
 
 `--public-access 0.0.0.0` erlaubt Zugriffe aus Azure-Diensten. Für mehr Abschottung: VNet-integriertes Container-Apps-Environment + private PostgreSQL.

@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { config } from './config.js';
 import { sql } from './db.js';
 import { createSession } from './auth.js';
-import { ssoConfig } from './settings.js';
+import { roleFromEntra, ssoConfig } from './settings.js';
 
 const STATE_COOKIE = 'deskly_oidc';
 const redirectUri = `${config.publicUrl}/api/auth/oidc/callback`;
@@ -108,31 +108,32 @@ export function registerOidcRoutes(app: FastifyInstance) {
     const upn = String(claims.preferred_username ?? '').toLowerCase();
     const email = String(claims.email ?? upn).toLowerCase();
     const oid = typeof claims.oid === 'string' ? claims.oid : null;
-    const name = String(claims.name ?? email);
     const sub = `${claims.iss}|${claims.sub}`;
     if (!email) return fail('email');
     const domain = email.split('@')[1] ?? '';
     if (sso.allowedDomains.length && !sso.allowedDomains.includes(domain)) return fail('domain');
 
+    // Users are provisioned by SCIM (or created by an admin) – SSO never creates accounts.
     // Match: known SSO subject, Entra object id (SCIM externalId), then e-mail / UPN
     const addresses = [...new Set([email, upn].filter(Boolean))];
-    let [user] = await sql<{ id: number; active: boolean }[]>`
+    const [user] = await sql<{ id: number; active: boolean }[]>`
       select id, active from users
       where oidc_sub = ${sub}
          or (${oid}::text is not null and external_id = ${oid})
          or (oidc_sub is null and (lower(email) in ${sql(addresses)} or lower(upn) in ${sql(addresses)}))
       order by (oidc_sub = ${sub}) desc nulls last, (external_id = ${oid}) desc nulls last
       limit 1`;
-    if (user) {
-      await sql`update users set oidc_sub = ${sub}, upn = coalesce(upn, ${upn || null}) where id = ${user.id}`;
-    } else {
-      if (!sso.autoProvision) return fail('unknown_user');
-      const role = sso.adminEmails.includes(email) || sso.adminEmails.includes(upn) ? 'admin' : 'user';
-      [user] = await sql<{ id: number; active: boolean }[]>`
-        insert into users (email, name, oidc_sub, upn, role) values (${email}, ${name}, ${sub}, ${upn || null}, ${role})
-        returning id, active`;
-    }
+    if (!user) return fail('unknown_user');
     if (!user.active) return fail('inactive');
+
+    // App roles from the token ("roles" claim) keep the admin right in sync with Entra
+    const roles = Array.isArray(claims.roles) ? (claims.roles as unknown[]).map(String) : undefined;
+    const role = roleFromEntra(roles, sso.adminRole);
+    await sql`
+      update users set oidc_sub = ${sub}, upn = coalesce(upn, ${upn || null}),
+        entra_roles = ${roles ? sql.array(roles) : sql`entra_roles`},
+        role = coalesce(${role ?? null}, role)
+      where id = ${user.id}`;
     await createSession(reply, user.id);
     return reply.redirect('/');
   });

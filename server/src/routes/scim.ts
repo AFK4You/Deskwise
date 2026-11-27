@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, isUniqueViolation } from '../db.js';
 import { config } from '../config.js';
 import { verifyApiKey } from '../apikeys.js';
-import { getSettings } from '../settings.js';
+import { getSettings, roleFromEntra } from '../settings.js';
 import { deactivateUser } from '../users.js';
 import { publish } from '../events.js';
 
@@ -11,7 +11,8 @@ import { publish } from '../events.js';
 //   Secret token: API key with scope "scim" (Verwaltung → Microsoft 365)
 // Users are matched by userName (UPN) / e-mail, externalId (recommended: Entra objectId)
 // is stored and also used to link SSO logins. Deleting a user only deactivates it.
-// The enterprise extension's "department" becomes the Deskly team.
+// The enterprise extension's "department" becomes the Deskly team, the app roles
+// ("roles", mapped from AppRoleAssignmentsComplex([appRoleAssignments])) decide who is admin.
 
 const BASE = '/scim/v2';
 const S_USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
@@ -28,6 +29,7 @@ type Row = {
   external_id: string | null;
   active: boolean;
   team: string | null;
+  entra_roles: string[] | null;
   created_at: Date;
 };
 
@@ -41,6 +43,8 @@ type Fields = {
   externalId?: string | null;
   active?: boolean;
   department?: string | null;
+  /** App role changes in request order: set (POST/PUT/replace), add or remove */
+  roleOps?: { op: 'set' | 'add' | 'remove'; values: string[] }[];
 };
 
 class ScimError extends Error {
@@ -54,7 +58,7 @@ class ScimError extends Error {
 }
 
 const select = sql`
-  select u.id, u.email, u.name, u.upn, u.external_id, u.active, t.name as team, u.created_at
+  select u.id, u.email, u.name, u.upn, u.external_id, u.active, t.name as team, u.entra_roles, u.created_at
   from users u left join teams t on t.id = u.team_id`;
 
 function toScim(u: Row) {
@@ -67,6 +71,7 @@ function toScim(u: Row) {
     name: { formatted: u.name },
     active: u.active,
     emails: [{ value: u.email, type: 'work', primary: true }],
+    roles: (u.entra_roles ?? []).map((r) => ({ value: r, display: r, type: 'WindowsAzureActiveDirectoryRole', primary: false })),
     [S_ENTERPRISE]: { department: u.team ?? undefined },
     meta: {
       resourceType: 'User',
@@ -85,6 +90,14 @@ function workEmail(emails: unknown): string | undefined {
   return str(e?.value);
 }
 
+/** SCIM roles → role values (Entra sends {value, display, type, primary}) */
+function roleValues(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : v === null || v === undefined ? [] : [v];
+  return list
+    .map((r) => (r && typeof r === 'object' ? str((r as Record<string, unknown>).value) ?? str((r as Record<string, unknown>).display) : str(r)))
+    .filter((x): x is string => Boolean(x));
+}
+
 /** Full resource (POST/PUT) → fields */
 function fromResource(body: Record<string, unknown>): Fields {
   const name = (body.name ?? {}) as Record<string, unknown>;
@@ -98,11 +111,12 @@ function fromResource(body: Record<string, unknown>): Fields {
     externalId: str(body.externalId) ?? null,
     active: body.active === undefined ? true : bool(body.active),
     department: str(ent.department) ?? null,
+    roleOps: body.roles === undefined ? undefined : [{ op: 'set', values: roleValues(body.roles) }],
   };
 }
 
 /** Applies one PATCH path/value to the field set (Entra sends e.g. path "active", value "False"). */
-function applyPath(f: Fields, path: string, value: unknown, remove: boolean) {
+function applyPath(f: Fields, path: string, value: unknown, remove: boolean, kind: 'add' | 'replace' | 'remove' = 'replace') {
   const p = path.trim();
   const lower = p.toLowerCase();
   const v = remove ? null : value;
@@ -112,7 +126,12 @@ function applyPath(f: Fields, path: string, value: unknown, remove: boolean) {
   else if (lower === 'name.familyname') f.familyName = str(v) ?? '';
   else if (lower === 'externalid') f.externalId = str(v) ?? null;
   else if (lower === 'active') f.active = remove ? false : bool(v);
-  else if (lower.startsWith('emails')) f.email = Array.isArray(v) ? workEmail(v) : str(v);
+  else if (lower === 'roles' || lower.startsWith('roles[')) {
+    const op = kind === 'remove' ? 'remove' : kind === 'add' ? 'add' : 'set';
+    // "remove roles" without value clears them
+    const values = roleValues(value);
+    (f.roleOps ??= []).push(op === 'remove' && !values.length ? { op: 'set', values: [] } : { op, values });
+  } else if (lower.startsWith('emails')) f.email = Array.isArray(v) ? workEmail(v) : str(v);
   else if (lower === `${S_ENTERPRISE}:department`.toLowerCase()) f.department = str(v) ?? null;
   else if (lower === S_ENTERPRISE.toLowerCase() && v && typeof v === 'object') {
     const d = (v as Record<string, unknown>).department;
@@ -128,12 +147,12 @@ function fromPatch(body: Record<string, unknown>): Fields {
   for (const op of ops) {
     const kind = String(op?.op ?? '').toLowerCase();
     if (!['add', 'replace', 'remove'].includes(kind)) throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
-    if (op.path) applyPath(f, String(op.path), op.value, kind === 'remove');
+    if (op.path) applyPath(f, String(op.path), op.value, kind === 'remove', kind as 'add' | 'replace' | 'remove');
     else if (op.value && typeof op.value === 'object') {
       for (const [k, v] of Object.entries(op.value as Record<string, unknown>)) {
         if (k === 'name' && v && typeof v === 'object') {
           for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) applyPath(f, `name.${nk}`, nv, false);
-        } else applyPath(f, k, v, false);
+        } else applyPath(f, k, v, false, kind as 'add' | 'replace' | 'remove');
       }
     }
   }
@@ -178,12 +197,13 @@ async function createUser(f: Fields): Promise<Row> {
   }
 
   const m = await getSettings('m365');
-  const role = m.adminEmails.includes(email) || m.adminEmails.includes(upn) ? 'admin' : 'user';
+  const roles = applyRoleOps(null, f.roleOps);
+  const role = roleFromEntra(roles, m.adminRole) ?? 'user';
   try {
     const [u] = await sql<{ id: number }[]>`
-      insert into users (email, name, upn, external_id, team_id, role, active)
+      insert into users (email, name, upn, external_id, team_id, role, entra_roles, active)
       values (${email}, ${displayName(f, email)}, ${upn}, ${f.externalId ?? null}, ${(await teamId(f.department)) ?? null},
-              ${role}, ${f.active ?? true})
+              ${role}, ${roles ? sql.array(roles) : null}, ${f.active ?? true})
       returning id`;
     return load(u.id);
   } catch (err) {
@@ -192,8 +212,21 @@ async function createUser(f: Fields): Promise<Row> {
   }
 }
 
+function applyRoleOps(current: string[] | null, ops: Fields['roleOps']): string[] | null {
+  if (!ops?.length) return current;
+  let roles = [...(current ?? [])];
+  const norm = (r: string) => r.toLowerCase();
+  for (const o of ops) {
+    if (o.op === 'set') roles = [...o.values];
+    else if (o.op === 'add') roles = [...roles, ...o.values.filter((v) => !roles.some((r) => norm(r) === norm(v)))];
+    else roles = roles.filter((r) => !o.values.some((v) => norm(v) === norm(r)));
+  }
+  return roles;
+}
+
 async function updateUser(id: number, f: Fields) {
-  const [cur] = await sql<{ name: string; active: boolean }[]>`select name, active from users where id = ${id}`;
+  const [cur] = await sql<{ name: string; active: boolean; entra_roles: string[] | null }[]>`
+    select name, active, entra_roles from users where id = ${id}`;
   if (!cur) throw new ScimError(404, `User ${id} nicht gefunden`);
   const patch: Record<string, unknown> = {};
   if (f.userName) patch.upn = f.userName.toLowerCase();
@@ -206,6 +239,11 @@ async function updateUser(id: number, f: Fields) {
   const team = await teamId(f.department);
   if (team !== undefined) patch.team_id = team;
   if (f.active === true) patch.active = true;
+  if (f.roleOps?.length) {
+    const roles = applyRoleOps(cur.entra_roles, f.roleOps)!;
+    patch.entra_roles = sql.array(roles);
+    patch.role = roleFromEntra(roles, (await getSettings('m365')).adminRole);
+  }
   try {
     if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${id}`;
   } catch (err) {

@@ -153,12 +153,18 @@ function UsersTab({ me }: { me: Me }) {
                 </Select>
               </Field>
               <Field label="Rolle">
-                <Select value={edit.role} disabled={edit.id === me.id} onChange={(e) => setEdit({ ...edit, role: e.target.value as 'user' | 'admin' })}>
+                <Select value={edit.role} disabled={edit.id === me.id || edit.scim} onChange={(e) => setEdit({ ...edit, role: e.target.value as 'user' | 'admin' })}>
                   <option value="user">Benutzer</option>
                   <option value="admin">Administrator</option>
                 </Select>
               </Field>
             </div>
+            {edit.scim && (
+              <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Dieser Benutzer wird von Entra ID verwaltet (SCIM): Name, E-Mail, Team (Abteilung), Rolle (App-Rolle) und Aktiv-Status werden beim
+                nächsten Abgleich wieder aus Entra übernommen.
+              </div>
+            )}
             <Field label="Stammplatz (wird beim Buchen von „Büro“ vorausgewählt)">
               <DeskSelect value={edit.default_desk_id ?? null} onChange={(v) => setEdit({ ...edit, default_desk_id: v })} />
             </Field>

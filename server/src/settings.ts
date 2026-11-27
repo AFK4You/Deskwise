@@ -13,8 +13,7 @@ export type M365Settings = {
   ssoEnabled: boolean;
   ssoLabel: string;
   allowedDomains: string[];
-  adminEmails: string[];
-  autoProvision: boolean;
+  adminRole: string; // value of the Entra app role that grants admin rights
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
@@ -36,8 +35,7 @@ const DEFAULTS = {
     ssoEnabled: false,
     ssoLabel: 'Mit Microsoft anmelden',
     allowedDomains: [],
-    adminEmails: [],
-    autoProvision: true,
+    adminRole: 'Admin',
     mailEnabled: false,
     mailFrom: '',
     conflictMails: true,
@@ -109,10 +107,19 @@ export async function ssoConfig() {
       clientSecret: m.clientSecret,
       label: m.ssoLabel || 'Mit Microsoft anmelden',
       allowedDomains: m.allowedDomains,
-      adminEmails: m.adminEmails,
-      autoProvision: m.autoProvision,
+      adminRole: m.adminRole || 'Admin',
     };
   }
   if (config.oidc.issuer && config.oidc.clientId) return { ...config.oidc, issuer: config.oidc.issuer, clientId: config.oidc.clientId };
   return null;
+}
+
+/**
+ * Role from Entra app role assignments: admin if the configured admin role is among them.
+ * undefined when Entra sent no role information (then the role is left unchanged).
+ */
+export function roleFromEntra(roles: string[] | null | undefined, adminRole: string): 'admin' | 'user' | undefined {
+  if (!Array.isArray(roles)) return undefined;
+  const admin = adminRole.trim().toLowerCase();
+  return roles.some((r) => r.trim().toLowerCase() === admin) ? 'admin' : 'user';
 }
