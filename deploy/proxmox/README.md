@@ -35,7 +35,7 @@ Das Skript
 - installiert Docker,
 - legt `Caddyfile` und `docker-compose.override.yml` in `/opt/deskwise` ab,
 - erzeugt mit `make-cert.sh` eine eigene CA und ein Server-Zertifikat für den DNS-Namen, den Kurznamen und die IP (`/opt/deskwise/certs/`),
-- erzeugt eine `.env` mit zufälligen Secrets, Demo-Daten und Admin-Login,
+- erzeugt eine `.env` mit zufälligen Secrets und einem Notfall-Admin (Demo-Daten nur mit `DESKWISE_DEMO=true`),
 - holt das Image von `ghcr.io/afk4you/deskwise` – ist das (private) Image nicht erreichbar, wird es lokal gebaut (`DESKWISE_IMAGE=deskwise:local`),
 - startet alles und gibt URL und Login aus.
 
@@ -83,11 +83,41 @@ cd /opt/deskwise && bash deploy/proxmox/make-cert.sh deskwise.firma.local 10.0.0
 ## 7. Backup
 
 ```bash
-docker compose exec -T db pg_dump -U deskwise deskwise | gzip > deskwise-$(date +%F).sql.gz
+docker compose exec -T db pg_dump -U deskwise -Fc deskwise > /root/deskwise-$(date +%F).dump
 ```
 
-Zusätzlich greift das normale Proxmox-Backup (vzdump) des LXC.
+Zusätzlich greift das normale Proxmox-Backup (vzdump) des LXC. Tägliches Backup per Cron und Wiederherstellung: [docs/betrieb.md](../../docs/betrieb.md#backup-und-wiederherstellung).
 
-## Öffentlich erreichbar mit Let's Encrypt (optional)
+## Öffentlich erreichbar mit Let's Encrypt
 
-Statt des eigenen Zertifikats: `docker-compose.override.yml` und `Caddyfile` aus `/opt/deskwise` entfernen, öffentlichen DNS-Namen auf die IP zeigen lassen, Ports 80/443 weiterleiten, in `.env` `DOMAIN=` und `PUBLIC_URL=https://…` setzen. Caddy holt dann automatisch ein Let's-Encrypt-Zertifikat (`docker compose up -d`).
+Für Homeoffice/mobil ohne VPN und für SCIM aus Entra ID muss Deskwise aus dem Internet mit einem öffentlich vertrauenswürdigen Zertifikat erreichbar sein.
+
+1. Öffentlichen DNS-Namen (z. B. `deskwise.firma.de` oder ein DynDNS-Name) auf die öffentliche IP zeigen lassen.
+2. In der Firewall **Port 443 und 80** an den LXC weiterleiten (80 braucht Let's Encrypt zur Bestätigung und für die Weiterleitung auf HTTPS). **Nichts sonst** weiterleiten.
+3. In `/opt/deskwise`:
+
+   ```bash
+   cat > Caddyfile <<'EOF'
+   {$DOMAIN} {
+   	reverse_proxy app:3000
+   	header -Server
+   }
+   EOF
+   sed -i 's#^DOMAIN=.*#DOMAIN=deskwise.firma.de#; s#^PUBLIC_URL=.*#PUBLIC_URL=https://deskwise.firma.de#' .env
+   docker compose up -d
+   ```
+
+   Die `docker-compose.override.yml` bleibt; sie bindet das Caddyfile ein und veröffentlicht die App nicht direkt. `certs/` wird nicht mehr gebraucht.
+4. `docker compose logs caddy` sollte `certificate obtained successfully` zeigen.
+
+**Intern unter demselben Namen**: Viele Firewalls leiten Anfragen aus dem LAN an die eigene öffentliche IP nicht zurück (NAT-Reflection). Dann im internen DNS (z. B. Pi-hole, Windows-DNS) einen Eintrag `deskwise.firma.de → <interne IP des LXC>` anlegen – das Let's-Encrypt-Zertifikat gilt auch intern, und die echten Client-IPs bleiben sichtbar.
+
+## Host absichern
+
+```bash
+apt install -y unattended-upgrades                         # automatische Sicherheitsupdates
+sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
+systemctl reload ssh                                       # SSH nur noch mit Schlüssel
+```
+
+Weitere Punkte: [docs/betrieb.md](../../docs/betrieb.md#wartung-des-hosts) und die Checkliste in [SECURITY.md](../../SECURITY.md#checkliste-für-den-betrieb).

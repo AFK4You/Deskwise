@@ -37,6 +37,7 @@ OIDC_CLIENT_ID=<Anwendungs-ID>
 OIDC_CLIENT_SECRET=<Geheimer Schlüssel>
 OIDC_ALLOWED_DOMAINS=firma.de
 OIDC_ADMIN_ROLE=Admin
+OIDC_USER_ROLE=User
 LOCAL_AUTH=false
 ```
 
@@ -67,6 +68,14 @@ az containerapp create -g $RG -n deskwise --environment deskwise-env --image ghc
 ```
 
 `--public-access 0.0.0.0` erlaubt Zugriffe aus Azure-Diensten. Für mehr Abschottung: VNet-integriertes Container-Apps-Environment + private PostgreSQL.
+
+Hinweise zur Sicherheit:
+
+- Der Ingress von Container Apps ist genau **ein** Proxy – der Standard `TRUST_PROXY=1` passt. Steht zusätzlich Azure Front Door/Application Gateway davor, `TRUST_PROXY=2` setzen.
+- `SESSION_SECRET` mit mindestens 32 Zeichen (`openssl rand -hex 32`), als Secret hinterlegen.
+- `LOCAL_AUTH=false` schaltet auch den Notzugang ab. Wer einen lokalen Notfall-Admin behalten will, lässt die Variable weg und setzt `ADMIN_EMAIL`/`ADMIN_PASSWORD` für den ersten Start.
+- Ingress auf „nur HTTPS“ lassen (`--allow-insecure false`, Standard).
+- Checkliste: [SECURITY.md](../SECURITY.md#checkliste-für-den-betrieb).
 
 ## 3. Eigene Domain + Zertifikat
 

@@ -1,0 +1,112 @@
+# Administration
+
+Für alle mit Admin-Rechten. Die Verwaltung erreichst du über **Verwaltung** in der Navigation (nur für Admins sichtbar). Alle Änderungen wirken sofort und erscheinen bei allen Benutzern live.
+
+## Inhalt
+
+- [Erste Schritte nach der Installation](#erste-schritte-nach-der-installation)
+- [Benutzer](#benutzer)
+- [Teams](#teams)
+- [Räume & Plätze](#räume--plätze)
+- [Feiertage](#feiertage)
+- [API-Keys und Office-Screen](#api-keys-und-office-screen)
+- [Microsoft 365](#microsoft-365)
+- [Der Notfall-Admin](#der-notfall-admin)
+- [Was Admins zusätzlich dürfen](#was-admins-zusätzlich-dürfen)
+
+## Erste Schritte nach der Installation
+
+1. Mit dem Admin aus der Installation anmelden (`ADMIN_EMAIL` / `ADMIN_PASSWORD` aus der `.env`) und unter **Benutzer** das Passwort ändern.
+2. **Räume & Plätze** anlegen.
+3. **Feiertage** des Jahres für euer Bundesland übernehmen.
+4. Entweder **Benutzer von Hand** anlegen – oder **Microsoft 365** einrichten, dann kommen Benutzer und Teams automatisch aus Entra ID ([entra.md](entra.md)).
+5. Optional: **API-Key** für den Office-Screen erzeugen und den Bildschirm einrichten.
+
+## Benutzer
+
+Liste aller Konten mit Hinweisen: **Admin**, **nur Verwaltung**, **inaktiv**, Anmeldeart (**Entra (SCIM)**, **SSO**, **Passwort**), Team und Stammplatz.
+
+**Neuer Benutzer** (+ Benutzer): Name, E-Mail, Team, Rolle, Stammplatz, optional Passwort.
+
+- Ohne Passwort kann sich das Konto nur per Microsoft-Login anmelden.
+- Passwörter brauchen **mindestens 10 Zeichen**.
+- Setzt du ein **neues Passwort**, werden alle laufenden Sitzungen dieses Benutzers beendet (deine eigene bleibt bestehen, wenn du dein eigenes Passwort änderst).
+
+**Bearbeiten** (Stift-Symbol):
+
+| Feld | Bedeutung |
+|---|---|
+| Rolle | *Benutzer* oder *Administrator*. Dich selbst kannst du nicht herabstufen. |
+| In der Planung anzeigen | Aus = **reines Verwaltungskonto**: darf (als Admin) alles verwalten, erscheint aber nicht in Wochenübersicht, Office-Screen und Erinnerungen und kann nicht gebucht werden. |
+| Stammplatz | wird beim Buchen von „Büro“ vorausgewählt |
+| Aktiv | Inaktive Benutzer können sich nicht anmelden und erscheinen nicht. **Beim Deaktivieren werden ihre Serien und alle zukünftigen Buchungen entfernt**, damit die Plätze frei werden; vergangene Buchungen bleiben. Dich selbst kannst du nicht deaktivieren. |
+
+**Benutzer aus Entra ID** (Hinweis „Entra (SCIM)“): Name, E-Mail, Team, Rolle, „In der Planung anzeigen“ und Aktiv-Status kommen aus Entra und werden beim nächsten Abgleich wieder überschrieben. Rolle und Planung sind deshalb hier gesperrt. Stammplatz und Passwort kannst du weiterhin setzen.
+
+## Teams
+
+Teams dienen zum Filtern und Sortieren der Wochenübersicht. Anlegen, umbenennen, löschen. Beim Löschen eines Teams bleiben die Mitglieder erhalten, sie haben danach nur kein Team mehr.
+
+Mit SCIM legt Deskwise Teams automatisch aus dem Entra-Feld **Abteilung** an. Benutzer können ihr Team nicht selbst ändern.
+
+## Räume & Plätze
+
+- **Raum anlegen**: Name (z. B. „Office 21“), optional Ort/Etage, Anzahl Plätze – die Plätze werden als 01, 02, … angelegt.
+- **+ Platz**: einzelnen Platz mit eigener Bezeichnung hinzufügen.
+- **an/aus**: Platz deaktivieren (z. B. defekt, umgebaut). Deaktivierte Plätze sind nicht mehr buchbar; bestehende Buchungen bleiben sichtbar.
+- **Löschen** (Papierkorb): entfernt den Platz bzw. Raum samt Plätzen. Buchungen darauf werden zu „Büro ohne festen Platz“, Stammplätze darauf werden geleert.
+
+Tipp: Lieber deaktivieren als löschen, wenn ein Platz nur vorübergehend wegfällt.
+
+## Feiertage
+
+- **Jahr** und **Bundesland** wählen → **Gesetzliche Feiertage übernehmen**.
+- Eigene Tage ergänzen, z. B. Betriebsausflug oder Brückentag.
+- Feiertage erscheinen in der Übersicht; **Serien tragen an Feiertagen nichts ein**. Wird ein Feiertag nachträglich angelegt, werden Serieneinträge an diesem Tag entfernt; wird er gelöscht, trägt die Serie den Tag wieder ein.
+- Manuell eingetragene Buchungen an einem Feiertag bleiben bestehen (Benutzer können sie selbst löschen, dann gilt wieder der Feiertag).
+
+Denk daran, die Feiertage **für jedes neue Jahr** zu übernehmen.
+
+## API-Keys und Office-Screen
+
+Der Office-Screen ist ein Bildschirm im Büro (am besten im **Hochformat**), der zeigt, wer heute da ist.
+
+1. **API-Keys → Name** eingeben (z. B. „Screen Empfang“) → **+ API-Key**.
+2. Den Key kopieren – er wird **nur einmal** angezeigt.
+3. Am Bildschirm `https://<deine-adresse>/screen` öffnen, Key eingeben, **Verbinden**. Der Key bleibt im Browser des Bildschirms gespeichert.
+
+Gut zu wissen:
+
+- Der Screen aktualisiert sich alle 30 Sekunden und wechselt um Mitternacht auf den neuen Tag. Ist Deskwise kurz nicht erreichbar, zeigt er den letzten Stand mit Hinweis.
+- Ein Key gilt **nur für diese Anzeige** – damit lässt sich weder buchen noch etwas anderes lesen.
+- **Key löschen** sperrt den Bildschirm sofort; er fragt dann nach einem neuen Key. Mit `/screen?reset` vergisst der Bildschirm den gespeicherten Key.
+- Für den Bildschirm empfiehlt sich ein Browser im Kiosk-/Vollbildmodus (z. B. Chrome mit `--kiosk https://<adresse>/screen`).
+
+## Microsoft 365
+
+Unter **Microsoft 365** verbindest du Deskwise mit Entra ID. Ausführliche Schritt-für-Schritt-Anleitung inkl. der Einstellungen in Entra: [entra.md](entra.md). Kurzüberblick:
+
+| Bereich | Was |
+|---|---|
+| App-Registrierung | Verzeichnis-ID, Anwendungs-ID, Clientschlüssel (wird verschlüsselt gespeichert und nie wieder angezeigt). **Speichern & Verbindung testen** prüft Tenant, Secret und Mail-Berechtigung. |
+| Anmeldung (SSO) | an/aus, Button-Text, erlaubte E-Mail-Domains, Werte der App-Rollen für Admin und Benutzer. Bei aktivem SSO können sich nur noch Admins lokal mit Passwort anmelden (Notzugang). |
+| Benutzer-Provisioning (SCIM) | Mandanten-URL und **Token erzeugen** für Entra; Zeitpunkt der letzten SCIM-Anfrage. |
+| E-Mail | Absender-Postfach, Mails bei Platzkonflikten an/aus, **Test-Mail an mich**. |
+| Wochen-Erinnerung | an/aus, Wochentag, Uhrzeit, kommende oder laufende Woche, **Vorschau an mich senden**. Geht nur an Adressen der erlaubten Domains und nie zweimal für dieselbe Woche. |
+
+## Der Notfall-Admin
+
+Bei der Installation wird aus `ADMIN_EMAIL`/`ADMIN_PASSWORD` ein lokaler Admin angelegt – **nur solange es noch gar keinen Admin gibt**. Er ist ein **reines Verwaltungskonto** (erscheint nicht in der Planung).
+
+Empfehlung für den Betrieb mit Entra ID:
+
+- Den Notfall-Admin behalten, mit **langem, zufälligem Passwort**, das sicher (z. B. im Passwort-Tresor) liegt. Er ist der Zugang, falls Entra ID nicht erreichbar oder falsch eingerichtet ist.
+- Seine E-Mail darf eine beliebige, nicht in Entra existierende Adresse sein.
+- Alle anderen Admins bekommen ihre Rechte über die App-Rolle *Admin* in Entra.
+
+## Was Admins zusätzlich dürfen
+
+- Einträge **aller** Personen ändern und löschen (in der Wochenübersicht auf deren Zelle klicken), auch für sie eine Serie anlegen oder ersetzen.
+- Verwaltung und API-Keys, siehe oben.
+
+Die Seite **Serien** zeigt jedem nur die eigenen Serien. Die Serie einer anderen Person ersetzt du, indem du für denselben Wochentag eine neue Serie für sie anlegst; wird jemand deaktiviert, enden seine Serien automatisch.

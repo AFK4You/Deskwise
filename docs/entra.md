@@ -1,5 +1,7 @@
 # Microsoft Entra ID & Microsoft 365 anbinden
 
+> Die Einstellungen in Deskwise selbst beschreibt auch [administration.md](administration.md#microsoft-365); Sicherheitsempfehlungen stehen in [SECURITY.md](../SECURITY.md#checkliste-für-den-betrieb).
+
 Deskwise nutzt **eine** App-Registrierung für drei Dinge:
 
 | Funktion | Wie | Braucht |

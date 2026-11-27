@@ -1,73 +1,146 @@
 # Deskwise
 
-Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) – als Ersatz für presenc.io.
+**Arbeitsplatz- und Anwesenheitsplanung für hybride Teams.** Wer ist wann im Büro, im Homeoffice oder im Urlaub, und welcher Platz ist frei? Deskwise zeigt es auf einen Blick, bucht Plätze ohne Doppelbelegung und hängt die Tagesbelegung auf einen Bildschirm im Büro. Anmeldung, Benutzerverwaltung und E-Mails laufen auf Wunsch komplett über Microsoft Entra ID und Microsoft 365.
 
 ![Wochenansicht: wer ist wann im Büro, Homeoffice oder Urlaub](docs/screenshot-week.png)
 
+## Inhalt
+
+- [Funktionen](#funktionen)
+- [Rollen und Rechte](#rollen-und-rechte)
+- [Schnellstart (Test auf dem eigenen Rechner)](#schnellstart-test-auf-dem-eigenen-rechner)
+- [Betrieb: welche Anleitung passt?](#betrieb-welche-anleitung-passt)
+- [Dokumentation](#dokumentation)
+- [Technik und Architektur](#technik-und-architektur)
+- [Sicherheit](#sicherheit)
+- [Entwicklung](#entwicklung)
+
 ## Funktionen
 
-- **Wochenübersicht** aller Mitarbeitenden (Mo–Fr) mit KW-Navigation (auch per ← / → Taste), eigene Zeile immer oben
-- Status: **Büro** (mit oder ohne festen Platz), Homeoffice, Urlaub, Außer Haus, Abwesend, Schule, Feiertag, Unbekannt
-- **Halbe Tage**: Vormittag/Nachmittag getrennt buchbar (ersetzt „Homeoffice » Büro“ usw.)
-- **Platzwahl mit Live-Belegung**: belegte Plätze sind gesperrt, die Datenbank verhindert Doppelbuchungen garantiert
-- **Mehrere Tage auf einmal** setzen und **wöchentlich wiederholen** (Serien), Übersicht unter „Serien“
-- **Raumansicht**: welcher Platz ist wann frei, direkt aus der Ansicht buchen
-- **Stammplatz** im Profil: wird beim Buchen von „Büro“ vorausgewählt, wenn er frei ist (sonst Hinweis, wer ihn belegt)
-- **Office-Screen** (`/screen`): Vollbild-Tagesansicht „Heute im Büro“ nach Raum und Platz für einen Bildschirm im Büro – ohne Benutzer-Login, per API-Key aus der Verwaltung
+### Planung
+
+- **Wochenübersicht** aller Mitarbeitenden (Mo–Fr) mit KW-Navigation (auch per ← / →), die eigene Zeile steht immer oben
+- Status **Büro** (mit oder ohne festen Platz), **Homeoffice**, **Urlaub**, **Außer Haus**, **Abwesend**, **Schule**, **Feiertag**, **Unbekannt**
+- **Halbe Tage**: Vormittag und Nachmittag getrennt, z. B. vormittags Homeoffice, nachmittags Büro
+- **Mehrere Tage auf einmal** setzen und **wöchentlich wiederholen** (Serien, Übersicht unter „Serien“)
+- **Einträge löschen**: danach gilt wieder die Serie bzw. der Feiertag, sonst ist der Tag leer
 - Filter nach Team, Suche, Sortierung (alphabetisch, nach Team, Büro-Tage zuerst), Zähler „x im Büro · y frei“ je Tag
-- **Live-Updates**: Änderungen anderer erscheinen sofort ohne Neuladen (Server-Sent Events)
-- **Verwaltung**: Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick), API-Keys
-- Anmeldung per **Microsoft Entra ID (SSO)**, lokale Passwörter (bei aktivem SSO nur noch als Notzugang für Admins)
-- **Benutzer-Provisioning per SCIM** aus Entra ID (anlegen, Team aus der Abteilung, deaktivieren)
-- **E-Mails über Microsoft 365** (Graph, kein SMTP): Wochen-Erinnerung an fehlende Einträge, Hinweis bei Platzkonflikten in Serien
-- Responsive, funktioniert auf dem Handy
+- **Live-Updates**: Änderungen anderer erscheinen sofort, ohne Neuladen
+- **Hell, dunkel oder wie das System** – umschaltbar oben rechts
 
-## Warum schnell?
+### Plätze
 
-- Eine einzige API-Anfrage pro Woche (alle Personen + Buchungen), danach ist alles lokal gecacht
-- Optimistische Updates: Klick → Anzeige sofort aktualisiert, Server bestätigt im Hintergrund
-- ~110 KB JavaScript (gzip), statische Assets mit Langzeit-Cache, gzip/brotli-Kompression
-- PostgreSQL mit passenden Indizes, Node.js/Fastify
+- **Räume und Plätze** mit Live-Belegung; die Datenbank verhindert Doppelbuchungen eines Platzes garantiert
+- **Raumansicht**: welcher Platz ist wann frei, direkt aus der Ansicht buchen
+- **Stammplatz** im Profil: wird beim Buchen von „Büro“ vorausgewählt; ist er belegt, sagt Deskwise von wem
+- **Serien mit festem Platz**: wollen zwei Serien denselben Platz, hat die ältere Vorrang; die jüngere wird markiert, per Mail informiert und rückt automatisch nach, sobald der Platz frei wird
 
-## Technik
+### Office-Screen
+
+- **`/screen`**: Vollbildanzeige „Heute im Büro“ für einen Bildschirm im Hochformat (9:16) – alphabetisch, mit Raum und Platz, Vormittag/Nachmittag, großer Uhr
+- ohne Benutzer-Login, per **API-Key** aus der Verwaltung; passt die Schriftgröße automatisch an die Anzahl der Personen an
+
+### Verwaltung
+
+- Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick), API-Keys
+- **Reine Verwaltungskonten** (z. B. Notfall-Admin): dürfen verwalten, erscheinen aber nicht in der Planung
+
+### Microsoft Entra ID & Microsoft 365
+
+- **Anmeldung per SSO** (OpenID Connect); lokale Passwörter bleiben nur als Notzugang für Admins
+- **Benutzer-Provisioning per SCIM**: Entra legt Benutzer an, aktualisiert Name und Team (Abteilung) und deaktiviert sie
+- **Rechte über App-Rollen**: *User* = erscheint in der Planung, *Admin* = darf verwalten
+- **E-Mails über Microsoft Graph** (kein SMTP): Wochen-Erinnerung an fehlende Einträge, Hinweis bei Platzkonflikten
+- Alles wird in der Oberfläche eingerichtet (*Verwaltung → Microsoft 365*), inklusive Verbindungstest und Test-Mail
+
+## Rollen und Rechte
+
+| Rolle | Darf | Erscheint in der Planung |
+|---|---|---|
+| **Benutzer** | eigene Einträge, Serien und Stammplatz pflegen, alle Einträge sehen | ja |
+| **Admin** | zusätzlich alle Einträge bearbeiten und die Verwaltung nutzen | ja |
+| **Reines Verwaltungskonto** | wie Admin, aber ohne eigene Planung (z. B. Notfall-Admin, IT) | nein |
+| **Office-Screen** (API-Key) | nur die heutige Büro-Belegung lesen | – |
+
+Mit Entra ID kommen die Rollen aus den App-Rollen der Unternehmensanwendung, siehe [docs/entra.md](docs/entra.md).
+
+## Schnellstart (Test auf dem eigenen Rechner)
+
+Voraussetzung: Docker mit Compose. Für einen schnellen Test mit Demo-Daten:
+
+```bash
+git clone https://github.com/AFK4You/Deskwise.git && cd Deskwise
+cat > .env <<EOF
+PUBLIC_URL=http://localhost:3000
+SESSION_SECRET=$(openssl rand -hex 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 16)
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=admin12345
+SEED_DEMO=true
+DESKWISE_IMAGE=deskwise:local
+NODE_ENV=development
+EOF
+docker compose up -d --build
+```
+
+Dann http://localhost:3000 öffnen und mit `admin@example.com` / `admin12345` anmelden; die Demo-Benutzer (z. B. `anna.berger@example.com`) haben das Passwort `demo1234`.
+
+`NODE_ENV=development` ist nur für diesen lokalen Test nötig: im Produktivbetrieb liefert Deskwise ausschließlich über HTTPS aus (siehe unten).
+
+## Betrieb: welche Anleitung passt?
+
+| Situation | Anleitung |
+|---|---|
+| Eigener Server/Proxmox, **nur intern** erreichbar, ohne öffentlichen DNS-Namen | [deploy/proxmox/README.md](deploy/proxmox/README.md) – HTTPS mit eigener kleiner CA |
+| Eigener Server/Proxmox, **aus dem Internet** erreichbar (Homeoffice, mobil, SCIM) | [deploy/proxmox/README.md](deploy/proxmox/README.md#öffentlich-erreichbar-mit-lets-encrypt) – HTTPS mit Let's Encrypt |
+| **Azure** (Container Apps + PostgreSQL) | [docs/azure.md](docs/azure.md) |
+| **Entra ID / Microsoft 365** anbinden (SSO, SCIM, App-Rollen, Mail) | [docs/entra.md](docs/entra.md) |
+
+Deskwise läuft im Produktivbetrieb **nur über HTTPS** hinter einem Reverse Proxy (Caddy ist dabei, Azure-Ingress geht ebenso). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
+
+## Dokumentation
+
+| Für wen | Dokument |
+|---|---|
+| Alle, die buchen | [Benutzerhandbuch](docs/benutzerhandbuch.md) |
+| Admins | [Administration](docs/administration.md) |
+| Betrieb / IT | [Konfiguration (alle Variablen)](docs/konfiguration.md) · [Betrieb: Updates, Backup, Logs, Fehlersuche](docs/betrieb.md) · [Proxmox](deploy/proxmox/README.md) · [Azure](docs/azure.md) · [Entra ID & Microsoft 365](docs/entra.md) |
+| Sicherheit | [SECURITY.md](SECURITY.md) – Sicherheitskonzept, Härtung, Lücken melden |
+| Entwicklung | [Architektur](docs/architektur.md) · [Entwicklung](docs/entwicklung.md) |
+
+## Technik und Architektur
 
 | Teil | Stack |
 |---|---|
 | Backend | Node.js 22, Fastify 5, TypeScript, PostgreSQL 16 (`postgres.js`), Zod |
 | Frontend | React 19, Vite, TanStack Query, Tailwind CSS |
-| Auth | OIDC (Entra ID) via `openid-client`, Sessions in PostgreSQL, scrypt-Passwörter |
-| Betrieb | Ein Docker-Image, Docker Compose (Proxmox), Azure Container Apps |
+| Auth | Sessions in PostgreSQL, scrypt-Passwörter, OIDC (Entra ID) via `openid-client`, SCIM 2.0, API-Keys |
+| Microsoft 365 | Microsoft Graph (Client Credentials) für Mail |
+| Betrieb | ein Docker-Image (App + Weboberfläche), Docker Compose mit Caddy, oder Azure Container Apps |
 
-## Lokale Entwicklung
+Warum es sich schnell anfühlt: eine einzige API-Anfrage pro Woche (alle Personen und Buchungen), danach optimistische Updates – ein Klick ändert die Anzeige sofort, der Server bestätigt im Hintergrund; rund 110 KB JavaScript (gzip), Langzeit-Cache für statische Dateien, Live-Updates per Server-Sent Events über PostgreSQL `LISTEN/NOTIFY` (funktioniert auch mit mehreren App-Instanzen).
 
-Voraussetzungen: Node.js 22, eine PostgreSQL-Datenbank (z. B. `docker run -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=deskwise postgres:16-alpine`).
+Details: [docs/architektur.md](docs/architektur.md).
+
+## Sicherheit
+
+Kurzfassung – ausführlich in [SECURITY.md](SECURITY.md):
+
+- nur HTTPS, strenge Content-Security-Policy, HSTS, Schutz gegen Clickjacking und CSRF
+- Sessions als `__Host-`-Cookie, serverseitig nur als Hash gespeichert; scrypt-Passwörter; Login-Limits pro IP und pro Konto
+- alle Datenbankzugriffe parametrisiert (keine SQL-Injection), alle Eingaben validiert
+- Secrets (Client-Secret) verschlüsselt in der Datenbank, API-Keys und SCIM-Tokens nur als Hash
+- Container schreibgeschützt, ohne Linux-Capabilities; Abhängigkeiten werden in der CI geprüft und per Dependabot aktuell gehalten
+
+Sicherheitslücken bitte **nicht** als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+
+## Entwicklung
 
 ```bash
 npm install
+docker run -d --name deskwise-dev-db -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=deskwise postgres:16-alpine
+SEED_DEMO=true ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin12345 npm run dev:server
+npm run dev:web     # in einem zweiten Terminal → http://localhost:5173
 ```
 
-```bash
-SEED_DEMO=true ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin1234 npm run dev:server
-```
-
-```bash
-npm run dev:web
-```
-
-Dann http://localhost:5173 öffnen (Login `admin@example.com` / `admin1234`, Demo-Benutzer haben das Passwort `demo1234`).
-
-Tests & Typprüfung: `npm test`, `npm run typecheck`.
-
-## Deployment
-
-- **Intern auf Proxmox (HTTPS mit eigenem Zertifikat):** [deploy/proxmox/README.md](deploy/proxmox/README.md)
-- **Produktiv in Azure (öffentlich, SSO, ohne VPN):** [docs/azure.md](docs/azure.md)
-- **Entra ID / Microsoft 365 anbinden (SSO, SCIM, Mail):** [docs/entra.md](docs/entra.md)
-
-Deskwise wird im Produktivbetrieb **nur über HTTPS** ausgeliefert (Reverse Proxy wie Caddy oder Azure-Ingress). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
-
-Konfiguration über Umgebungsvariablen, siehe [.env.example](.env.example).
-
-## Datenmodell
-
-`bookings` hat eine Zeile pro Person, Tag und Halbtag (`am`/`pm`). Ein eindeutiger Index auf `(desk_id, day, slot)` macht Doppelbuchungen eines Platzes unmöglich. Serien (`recurring_rules`) werden 2 Wochen im Voraus als Buchungen angelegt (`RECURRING_WEEKS_AHEAD`, stündlich fortgeschrieben). Explizite Einträge haben immer Vorrang, Feiertage werden übersprungen. Wollen zwei Serien denselben Platz, bekommt ihn die ältere; die jüngere steht an diesen Tagen als „Büro ohne festen Platz“ (markiert) und rückt automatisch nach, sobald der Platz frei wird.
+Typprüfung und Tests: `npm run typecheck`, `npm test`. Projektstruktur, Migrationen und Konventionen: [docs/entwicklung.md](docs/entwicklung.md).
