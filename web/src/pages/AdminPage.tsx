@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2, Pencil, Wand2, KeyRound, Copy, Monitor } from 'lucide-react';
 import { api, type Me } from '../lib/api';
 import { useDeskLabels, useMeta } from '../lib/queries';
 import { DeskSelect } from '../components/DeskSelect';
 import { dayLong } from '../lib/dates';
 import { Button, Modal, Select, Toast, inputCls } from '../components/ui';
+import { Field, card, useAdminMutation } from './admin/shared';
+import { M365Tab } from './admin/M365Tab';
 
 type AdminUser = {
   id: number;
@@ -25,22 +27,8 @@ const TABS = [
   ['rooms', 'Räume & Plätze'],
   ['holidays', 'Feiertage'],
   ['apikeys', 'API-Keys'],
+  ['m365', 'Microsoft 365'],
 ] as const;
-
-function useAdminMutation() {
-  const qc = useQueryClient();
-  const [error, setError] = useState('');
-  const m = useMutation({
-    mutationFn: (args: { path: string; method: string; body?: unknown }) => api(args.path, { method: args.method, body: args.body }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['meta'] });
-      qc.invalidateQueries({ queryKey: ['admin'] });
-      qc.invalidateQueries({ queryKey: ['week'] });
-    },
-    onError: (e) => setError((e as Error).message),
-  });
-  return { ...m, error, clearError: () => setError('') };
-}
 
 export function AdminPage({ me }: { me: Me }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('users');
@@ -63,11 +51,10 @@ export function AdminPage({ me }: { me: Me }) {
       {tab === 'rooms' && <RoomsTab />}
       {tab === 'holidays' && <HolidaysTab />}
       {tab === 'apikeys' && <ApiKeysTab />}
+      {tab === 'm365' && <M365Tab />}
     </div>
   );
 }
-
-const card = 'rounded-2xl bg-white shadow-sm ring-1 ring-slate-200';
 
 function UsersTab({ me }: { me: Me }) {
   const { data: meta } = useMeta();
@@ -193,15 +180,6 @@ function UsersTab({ me }: { me: Me }) {
         </Modal>
       )}
     </>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
-      {children}
-    </label>
   );
 }
 

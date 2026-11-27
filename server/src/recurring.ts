@@ -66,7 +66,7 @@ export async function promoteWaiting(): Promise<string[]> {
   for (const w of waiting) {
     try {
       const res = await sql`
-        update bookings set desk_id = ${w.desk_id}, updated_at = now()
+        update bookings set desk_id = ${w.desk_id}, conflict_notified = false, updated_at = now()
         where user_id = ${w.user_id} and day = ${w.day} and slot = ${w.slot} and desk_id is null and status = 'office'`;
       if (res.count) changed.add(w.day);
     } catch (err) {

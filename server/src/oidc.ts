@@ -1,34 +1,63 @@
 import { Issuer, generators, type BaseClient } from 'openid-client';
 import type { FastifyInstance } from 'fastify';
-import { config, oidcEnabled } from './config.js';
+import { config } from './config.js';
 import { sql } from './db.js';
 import { createSession } from './auth.js';
+import { ssoConfig } from './settings.js';
 
 const STATE_COOKIE = 'deskly_oidc';
 const redirectUri = `${config.publicUrl}/api/auth/oidc/callback`;
-let clientPromise: Promise<BaseClient> | null = null;
 
-function getClient() {
-  if (!clientPromise) {
-    clientPromise = Issuer.discover(config.oidc.issuer!).then(
+type Sso = NonNullable<Awaited<ReturnType<typeof ssoConfig>>>;
+
+// The client is rebuilt when tenant, client id or secret change in the admin UI.
+let cached: { sig: string; client: Promise<BaseClient> } | null = null;
+
+function getClient(sso: Sso) {
+  const sig = `${sso.issuer}|${sso.clientId}|${sso.clientSecret ?? ''}`;
+  if (!cached || cached.sig !== sig) {
+    const client = Issuer.discover(sso.issuer).then(
       (issuer) =>
         new issuer.Client({
-          client_id: config.oidc.clientId!,
-          client_secret: config.oidc.clientSecret,
+          client_id: sso.clientId,
+          client_secret: sso.clientSecret,
           redirect_uris: [redirectUri],
           response_types: ['code'],
         }),
     );
-    clientPromise.catch(() => (clientPromise = null));
+    cached = { sig, client };
+    client.catch(() => {
+      if (cached?.client === client) cached = null;
+    });
   }
-  return clientPromise;
+  return cached.client;
+}
+
+/** Checks that the issuer can be discovered (used by the admin connection test). */
+export async function testSso(sso: Sso) {
+  const issuer = await Issuer.discover(sso.issuer);
+  return { issuer: issuer.metadata.issuer, redirectUri };
+}
+
+export { redirectUri as oidcRedirectUri };
+
+/** Local password login: everyone, only admins as emergency access while SSO is active, or nobody. */
+export async function localAuthMode(): Promise<'all' | 'admins' | 'off'> {
+  if (!config.localAuth) return 'off';
+  return (await ssoConfig()) ? 'admins' : 'all';
 }
 
 export function registerOidcRoutes(app: FastifyInstance) {
-  if (!oidcEnabled) return;
-
-  app.get('/api/auth/oidc/start', async (_req, reply) => {
-    const client = await getClient();
+  app.get('/api/auth/oidc/start', async (req, reply) => {
+    const sso = await ssoConfig();
+    if (!sso) return reply.redirect('/login');
+    let client: BaseClient;
+    try {
+      client = await getClient(sso);
+    } catch (err) {
+      req.log.error(err, 'oidc discovery failed');
+      return reply.redirect('/login?error=config');
+    }
     const state = generators.state();
     const nonce = generators.nonce();
     const verifier = generators.codeVerifier();
@@ -56,15 +85,17 @@ export function registerOidcRoutes(app: FastifyInstance) {
       req.log.warn({ reason }, 'oidc login failed');
       return reply.redirect(`/login?error=${encodeURIComponent(reason)}`);
     };
+    const sso = await ssoConfig();
+    if (!sso) return fail('state');
     const raw = req.cookies[STATE_COOKIE];
     const unsigned = raw ? req.unsignCookie(raw) : null;
     reply.clearCookie(STATE_COOKIE, { path: '/api/auth/oidc' });
     if (!unsigned?.valid || !unsigned.value) return fail('state');
     const { state, nonce, verifier } = JSON.parse(unsigned.value);
 
-    const client = await getClient();
     let claims;
     try {
+      const client = await getClient(sso);
       const params = client.callbackParams(req.raw);
       const tokens = await client.callback(redirectUri, params, { state, nonce, code_verifier: verifier });
       claims = tokens.claims();
@@ -73,24 +104,32 @@ export function registerOidcRoutes(app: FastifyInstance) {
       return fail('callback');
     }
 
-    const email = String(claims.email ?? claims.preferred_username ?? '').toLowerCase();
+    // Entra: "email" is optional, preferred_username is the UPN, oid the object id
+    const upn = String(claims.preferred_username ?? '').toLowerCase();
+    const email = String(claims.email ?? upn).toLowerCase();
+    const oid = typeof claims.oid === 'string' ? claims.oid : null;
     const name = String(claims.name ?? email);
     const sub = `${claims.iss}|${claims.sub}`;
     if (!email) return fail('email');
     const domain = email.split('@')[1] ?? '';
-    if (config.oidc.allowedDomains.length && !config.oidc.allowedDomains.includes(domain)) return fail('domain');
+    if (sso.allowedDomains.length && !sso.allowedDomains.includes(domain)) return fail('domain');
 
+    // Match: known SSO subject, Entra object id (SCIM externalId), then e-mail / UPN
+    const addresses = [...new Set([email, upn].filter(Boolean))];
     let [user] = await sql<{ id: number; active: boolean }[]>`
       select id, active from users
-      where oidc_sub = ${sub} or (oidc_sub is null and email = ${email})
-      order by (oidc_sub is not null) desc limit 1`;
+      where oidc_sub = ${sub}
+         or (${oid}::text is not null and external_id = ${oid})
+         or (oidc_sub is null and (lower(email) in ${sql(addresses)} or lower(upn) in ${sql(addresses)}))
+      order by (oidc_sub = ${sub}) desc nulls last, (external_id = ${oid}) desc nulls last
+      limit 1`;
     if (user) {
-      await sql`update users set oidc_sub = ${sub} where id = ${user.id}`;
+      await sql`update users set oidc_sub = ${sub}, upn = coalesce(upn, ${upn || null}) where id = ${user.id}`;
     } else {
-      if (!config.oidc.autoProvision) return fail('unknown_user');
-      const role = config.oidc.adminEmails.includes(email) ? 'admin' : 'user';
+      if (!sso.autoProvision) return fail('unknown_user');
+      const role = sso.adminEmails.includes(email) || sso.adminEmails.includes(upn) ? 'admin' : 'user';
       [user] = await sql<{ id: number; active: boolean }[]>`
-        insert into users (email, name, oidc_sub, role) values (${email}, ${name}, ${sub}, ${role})
+        insert into users (email, name, oidc_sub, upn, role) values (${email}, ${name}, ${sub}, ${upn || null}, ${role})
         returning id, active`;
     }
     if (!user.active) return fail('inactive');

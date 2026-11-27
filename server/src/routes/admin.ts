@@ -2,11 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
 import { hashPassword } from '../auth.js';
-import { DATE_RE, today } from '../dates.js';
+import { DATE_RE, addDays as addDaysLocal, today } from '../dates.js';
 import { materialize, promoteWaiting } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
+import { config } from '../config.js';
+import { getSettings, ssoConfig, updateSettings } from '../settings.js';
+import { oidcRedirectUri, testSso } from '../oidc.js';
+import { GraphError, sendMail, tokenRoles } from '../m365.js';
+import { reminderMail, reminderRecipients, reminderTargetWeek } from '../notify.js';
 import { isActiveDesk, requireAdmin } from './api.js';
 
 const id = z.object({ id: z.coerce.number().int() });
@@ -148,6 +153,118 @@ export function registerAdminRoutes(app: FastifyInstance) {
       const b = z.object({ name: optText }).parse(req.body);
       // The plain key is only part of this response.
       return createApiKey(b.name, 'screen', req.user!.id);
+    });
+
+    // ---------- Microsoft 365 (SSO, SCIM, mail) and reminder settings
+    const domainList = z.array(z.string().trim().toLowerCase().min(1)).max(50);
+    admin.get('/api/admin/m365', async () => {
+      const [m, reminder] = await Promise.all([getSettings('m365'), getSettings('reminder')]);
+      const { clientSecret, ...rest } = m;
+      return {
+        m365: { ...rest, clientSecretSet: Boolean(clientSecret) },
+        reminder,
+        reminderWeek: reminderTargetWeek(reminder.week),
+        redirectUri: oidcRedirectUri,
+        scimUrl: `${config.publicUrl}/scim/v2`,
+        publicUrl: config.publicUrl,
+        localAuth: config.localAuth,
+      };
+    });
+    admin.put('/api/admin/m365', async (req) => {
+      const b = z
+        .object({
+          tenantId: z.string().trim().max(100).optional(),
+          clientId: z.string().trim().max(100).optional(),
+          clientSecret: z.string().max(500).optional(), // empty/missing = keep
+          ssoEnabled: z.boolean().optional(),
+          ssoLabel: z.string().trim().max(100).optional(),
+          allowedDomains: domainList.optional(),
+          adminEmails: domainList.optional(),
+          autoProvision: z.boolean().optional(),
+          mailEnabled: z.boolean().optional(),
+          mailFrom: z.string().trim().toLowerCase().max(200).optional(),
+          conflictMails: z.boolean().optional(),
+        })
+        .parse(req.body);
+      const { clientSecret, ...rest } = b;
+      await updateSettings('m365', { ...rest, ...(clientSecret ? { clientSecret: clientSecret.trim() } : {}) });
+      return { ok: true };
+    });
+    admin.put('/api/admin/reminder', async (req) => {
+      const b = z
+        .object({
+          enabled: z.boolean().optional(),
+          weekday: z.number().int().min(1).max(7).optional(),
+          time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+          week: z.enum(['next', 'current']).optional(),
+        })
+        .parse(req.body);
+      // Changing the schedule allows a new reminder for the same week
+      await updateSettings('reminder', { ...b, ...(b.weekday || b.time || b.week ? { lastSentWeek: null } : {}) });
+      return { ok: true };
+    });
+
+    // Connection test: SSO discovery + app token for Graph with its permissions
+    admin.post('/api/admin/m365/test', async () => {
+      const m = await getSettings('m365');
+      const checks: { name: string; ok: boolean; detail: string }[] = [];
+      if (!m.tenantId || !m.clientId) {
+        return { checks: [{ name: 'App-Registrierung', ok: false, detail: 'Tenant-ID und Client-ID eintragen' }] };
+      }
+      try {
+        const sso = await ssoConfig();
+        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminEmails: [], autoProvision: true });
+        checks.push({ name: 'Anmeldung (OIDC)', ok: true, detail: `Tenant gefunden${sso ? ', SSO ist aktiv' : ', SSO ist noch ausgeschaltet'} · Redirect-URI ${r.redirectUri}` });
+      } catch (err) {
+        checks.push({ name: 'Anmeldung (OIDC)', ok: false, detail: `Tenant nicht gefunden: ${(err as Error).message}` });
+      }
+      if (!m.clientSecret) {
+        checks.push({ name: 'Client-Secret', ok: false, detail: 'Nicht gesetzt – nötig für SSO und Mail' });
+      } else {
+        try {
+          const roles = await tokenRoles();
+          checks.push({ name: 'Client-Secret', ok: true, detail: 'App-Token von Entra erhalten' });
+          checks.push({
+            name: 'Berechtigung Mail.Send',
+            ok: roles.includes('Mail.Send'),
+            detail: roles.includes('Mail.Send')
+              ? 'Anwendungsberechtigung vorhanden'
+              : `Fehlt (Token-Rollen: ${roles.join(', ') || 'keine'}) – API-Berechtigung Microsoft Graph → Anwendung → Mail.Send hinzufügen und Administratorzustimmung erteilen`,
+          });
+        } catch (err) {
+          checks.push({ name: 'Client-Secret', ok: false, detail: (err as Error).message });
+        }
+      }
+      return { checks };
+    });
+
+    admin.post('/api/admin/m365/test-mail', async (req, reply) => {
+      try {
+        await sendMail({
+          to: req.user!.email,
+          subject: 'Deskly: Test-Mail',
+          html: '<p>Diese Test-Mail wurde von Deskly über Microsoft Graph verschickt. Der Mailversand funktioniert.</p>',
+        });
+        return { ok: true, to: req.user!.email };
+      } catch (err) {
+        if (err instanceof GraphError) return reply.code(400).send({ error: err.message });
+        throw err;
+      }
+    });
+
+    // Preview: who would get the reminder; sends the mail for the admin's own missing days to the admin
+    admin.post('/api/admin/reminder/preview', async (req, reply) => {
+      const r = await getSettings('reminder');
+      const monday = reminderTargetWeek(r.week);
+      const recipients = await reminderRecipients(monday);
+      const own = recipients.find((x) => x.id === req.user!.id);
+      try {
+        await sendMail({ to: req.user!.email, ...reminderMail(req.user!.name, monday, own?.missing ?? [monday, addDaysLocal(monday, 2)]) });
+      } catch (err) {
+        if (err instanceof GraphError) return reply.code(400).send({ error: err.message });
+        throw err;
+      }
+      return { ok: true, to: req.user!.email, week: monday, recipients: recipients.map((x) => ({ name: x.name, missing: x.missing.length })) };
     });
     admin.delete('/api/admin/api-keys/:id', async (req) => {
       await sql`delete from api_keys where id = ${id.parse(req.params).id}`;

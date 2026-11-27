@@ -1,0 +1,277 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, XCircle, Copy, Mail, LogIn, BellRing, Plug } from 'lucide-react';
+import { api } from '../../lib/api';
+import { Button, Select, Toggle, inputCls } from '../../components/ui';
+import { Field, card } from './shared';
+
+type M365 = {
+  tenantId: string;
+  clientId: string;
+  clientSecretSet: boolean;
+  ssoEnabled: boolean;
+  ssoLabel: string;
+  allowedDomains: string[];
+  adminEmails: string[];
+  autoProvision: boolean;
+  mailEnabled: boolean;
+  mailFrom: string;
+  conflictMails: boolean;
+};
+type Reminder = { enabled: boolean; weekday: number; time: string; week: 'next' | 'current'; lastSentWeek: string | null };
+type Info = { m365: M365; reminder: Reminder; reminderWeek: string; redirectUri: string; scimUrl: string; publicUrl: string; localAuth: boolean };
+type Check = { name: string; ok: boolean; detail: string };
+
+const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+const dmy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+
+function Section({ icon, title, children, right }: { icon: ReactNode; title: string; children: ReactNode; right?: ReactNode }) {
+  return (
+    <section className={`${card} p-5`}>
+      <div className="mb-4 flex items-center gap-2">
+        <span className="text-indigo-600">{icon}</span>
+        <h2 className="flex-1 font-semibold">{title}</h2>
+        {right}
+      </div>
+      <div className="space-y-3">{children}</div>
+    </section>
+  );
+}
+
+function CopyBox({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div>
+      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
+      <div className="flex gap-2">
+        <input className={`${inputCls} font-mono text-xs`} readOnly value={value} onFocus={(e) => e.target.select()} />
+        <Button
+          variant="outline"
+          className="shrink-0"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              /* select manually */
+            }
+          }}
+        >
+          <Copy size={14} /> {copied ? 'Kopiert' : 'Kopieren'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'warn' | 'error' | 'ok' }) {
+  const cls = { info: 'bg-slate-50 text-slate-600', warn: 'bg-amber-50 text-amber-900', error: 'bg-rose-50 text-rose-700', ok: 'bg-emerald-50 text-emerald-800' }[tone];
+  return <div className={`rounded-lg px-3 py-2 text-sm ${cls}`}>{children}</div>;
+}
+
+export function M365Tab() {
+  const qc = useQueryClient();
+  const { data: info } = useQuery({ queryKey: ['admin', 'm365'], queryFn: () => api<Info>('/api/admin/m365') });
+
+  const [form, setForm] = useState<M365 & { clientSecret: string; domainsText: string; adminsText: string }>();
+  const [rem, setRem] = useState<Reminder>();
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
+  const [checks, setChecks] = useState<Check[] | null>(null);
+
+  useEffect(() => {
+    if (info && !form) {
+      setForm({ ...info.m365, clientSecret: '', domainsText: info.m365.allowedDomains.join(', '), adminsText: info.m365.adminEmails.join(', ') });
+      setRem(info.reminder);
+    }
+  }, [info, form]);
+
+  if (!info || !form || !rem) return <div className={`${card} p-10 text-center text-sm text-slate-400`}>Lade…</div>;
+
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+  const run = async (label: string, fn: () => Promise<string | void>) => {
+    setBusy(label);
+    setMsg(null);
+    try {
+      const text = await fn();
+      if (text) setMsg({ text, tone: 'ok' });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, tone: 'error' });
+    } finally {
+      setBusy('');
+      qc.invalidateQueries({ queryKey: ['admin'] });
+    }
+  };
+
+  const saveM365 = () =>
+    api('/api/admin/m365', {
+      method: 'PUT',
+      body: {
+        tenantId: form.tenantId,
+        clientId: form.clientId,
+        ...(form.clientSecret ? { clientSecret: form.clientSecret } : {}),
+        ssoEnabled: form.ssoEnabled,
+        ssoLabel: form.ssoLabel,
+        allowedDomains: list(form.domainsText),
+        adminEmails: list(form.adminsText),
+        autoProvision: form.autoProvision,
+        mailEnabled: form.mailEnabled,
+        mailFrom: form.mailFrom,
+        conflictMails: form.conflictMails,
+      },
+    }).then(() => set({ clientSecret: '', clientSecretSet: form.clientSecretSet || Boolean(form.clientSecret) }));
+  const saveReminder = () => api('/api/admin/reminder', { method: 'PUT', body: { enabled: rem.enabled, weekday: rem.weekday, time: rem.time, week: rem.week } });
+
+  const ssoMissing = form.ssoEnabled && (!form.tenantId || !form.clientId || !(form.clientSecretSet || form.clientSecret));
+
+  return (
+    <div className="space-y-4">
+      {msg && <Note tone={msg.tone}>{msg.text}</Note>}
+
+      <Section icon={<Plug size={18} />} title="App-Registrierung in Entra ID">
+        <p className="text-sm text-slate-500">
+          Eine App-Registrierung für Anmeldung (SSO) und Mailversand. Anleitung: <code className="rounded bg-slate-100 px-1">docs/entra.md</code> im Repository.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Verzeichnis-ID (Tenant)">
+            <input className={`${inputCls} font-mono`} value={form.tenantId} onChange={(e) => set({ tenantId: e.target.value })} placeholder="00000000-0000-…" />
+          </Field>
+          <Field label="Anwendungs-ID (Client)">
+            <input className={`${inputCls} font-mono`} value={form.clientId} onChange={(e) => set({ clientId: e.target.value })} placeholder="00000000-0000-…" />
+          </Field>
+        </div>
+        <Field label="Geheimer Clientschlüssel (Wert)">
+          <input
+            className={`${inputCls} font-mono`}
+            type="password"
+            autoComplete="new-password"
+            value={form.clientSecret}
+            onChange={(e) => set({ clientSecret: e.target.value })}
+            placeholder={form.clientSecretSet ? '•••••••• gespeichert – leer lassen zum Beibehalten' : 'Wert des Clientschlüssels'}
+          />
+        </Field>
+        <span className="block text-xs text-slate-500">Wird verschlüsselt in der Datenbank gespeichert und nie wieder angezeigt.</span>
+        {checks && (
+          <ul className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-sm">
+            {checks.map((c) => (
+              <li key={c.name} className="flex gap-2">
+                {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-rose-600" />}
+                <span>
+                  <b>{c.name}:</b> {c.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section icon={<LogIn size={18} />} title="Anmeldung mit Microsoft (SSO)" right={<Toggle checked={form.ssoEnabled} onChange={(v) => set({ ssoEnabled: v })} label="aktiv" />}>
+        <CopyBox label="Umleitungs-URI (in der App-Registrierung unter „Authentifizierung → Web“ eintragen)" value={info.redirectUri} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Text des Anmelde-Buttons">
+            <input className={inputCls} value={form.ssoLabel} onChange={(e) => set({ ssoLabel: e.target.value })} />
+          </Field>
+          <Field label="Erlaubte E-Mail-Domains (leer = alle des Tenants)">
+            <input className={inputCls} value={form.domainsText} onChange={(e) => set({ domainsText: e.target.value })} placeholder="firma.de, firma.com" />
+          </Field>
+        </div>
+        <Field label="Admin-Konten (bekommen beim Anlegen Admin-Rechte)">
+          <input className={inputCls} value={form.adminsText} onChange={(e) => set({ adminsText: e.target.value })} placeholder="it@firma.de" />
+        </Field>
+        <Toggle checked={form.autoProvision} onChange={(v) => set({ autoProvision: v })} label="Unbekannte Benutzer beim ersten Login automatisch anlegen" />
+        {form.ssoEnabled && info.localAuth && (
+          <Note>Solange SSO aktiv ist, können sich nur Administratoren zusätzlich mit lokalem Passwort anmelden (Notzugang, falls Entra nicht erreichbar ist).</Note>
+        )}
+        {ssoMissing && <Note tone="warn">Für SSO werden Tenant-ID, Client-ID und Client-Secret benötigt.</Note>}
+      </Section>
+
+      <Section icon={<Mail size={18} />} title="E-Mail über Microsoft 365" right={<Toggle checked={form.mailEnabled} onChange={(v) => set({ mailEnabled: v })} label="aktiv" />}>
+        <Field label="Absender-Postfach (z. B. ein freigegebenes Postfach)">
+          <input className={inputCls} type="email" value={form.mailFrom} onChange={(e) => set({ mailFrom: e.target.value })} placeholder="deskly@firma.de" />
+        </Field>
+        <Toggle checked={form.conflictMails} onChange={(v) => set({ conflictMails: v })} label="Mail, wenn eine Serie ihren Platz an einem Tag nicht bekommt" />
+        <div>
+          <Button
+            variant="outline"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              run('mail', async () => {
+                await saveM365();
+                const r = await api<{ to: string }>('/api/admin/m365/test-mail', { method: 'POST' });
+                return `Test-Mail an ${r.to} verschickt.`;
+              })
+            }
+          >
+            <Mail size={14} /> Test-Mail an mich
+          </Button>
+        </div>
+      </Section>
+
+      <div className="sticky bottom-3 z-10 flex flex-wrap justify-end gap-2 rounded-xl bg-white/90 p-2 shadow ring-1 ring-slate-200 backdrop-blur">
+        <Button
+          variant="outline"
+          disabled={Boolean(busy)}
+          onClick={() =>
+            run('test', async () => {
+              await saveM365();
+              const r = await api<{ checks: Check[] }>('/api/admin/m365/test', { method: 'POST' });
+              setChecks(r.checks);
+            })
+          }
+        >
+          <Plug size={15} /> Speichern & Verbindung testen
+        </Button>
+        <Button disabled={Boolean(busy)} onClick={() => run('save', async () => (await saveM365(), 'Einstellungen gespeichert.'))}>
+          Speichern
+        </Button>
+      </div>
+
+      <Section icon={<BellRing size={18} />} title="Wochen-Erinnerung per Mail" right={<Toggle checked={rem.enabled} onChange={(v) => setRem({ ...rem, enabled: v })} label="aktiv" />}>
+        <p className="text-sm text-slate-500">Geht an alle, die in der Woche noch Tage ohne Eintrag haben (nur Adressen der erlaubten Domains).</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Wochentag">
+            <Select value={rem.weekday} onChange={(e) => setRem({ ...rem, weekday: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                <option key={d} value={d}>
+                  {WEEKDAYS[d]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Uhrzeit">
+            <input className={inputCls} type="time" value={rem.time} onChange={(e) => setRem({ ...rem, time: e.target.value })} />
+          </Field>
+          <Field label="Für welche Woche">
+            <Select value={rem.week} onChange={(e) => setRem({ ...rem, week: e.target.value as Reminder['week'] })}>
+              <option value="next">kommende Woche</option>
+              <option value="current">laufende Woche</option>
+            </Select>
+          </Field>
+        </div>
+        {rem.lastSentWeek && <p className="text-xs text-slate-500">Zuletzt verschickt für die Woche ab {dmy(rem.lastSentWeek)}.</p>}
+        {!form.mailEnabled && rem.enabled && <Note tone="warn">Der Mailversand oben ist ausgeschaltet – die Erinnerung wird erst verschickt, wenn er aktiv ist.</Note>}
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={Boolean(busy)} onClick={() => run('rem', async () => (await saveReminder(), 'Erinnerung gespeichert.'))}>
+            Speichern
+          </Button>
+          <Button
+            variant="outline"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              run('preview', async () => {
+                await saveReminder();
+                const r = await api<{ to: string; week: string; recipients: { name: string; missing: number }[] }>('/api/admin/reminder/preview', { method: 'POST' });
+                return `Vorschau an ${r.to} verschickt. Für die Woche ab ${dmy(r.week)} würden aktuell ${r.recipients.length} Personen erinnert.`;
+              })
+            }
+          >
+            <Mail size={14} /> Vorschau an mich senden
+          </Button>
+        </div>
+      </Section>
+
+    </div>
+  );
+}

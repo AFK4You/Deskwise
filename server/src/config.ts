@@ -42,4 +42,3 @@ export const config = {
   holidayState: (env.HOLIDAY_STATE ?? '').toUpperCase(),
 };
 
-export const oidcEnabled = Boolean(config.oidc.issuer && config.oidc.clientId);

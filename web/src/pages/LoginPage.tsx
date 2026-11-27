@@ -12,18 +12,20 @@ const ERRORS: Record<string, string> = {
   domain: 'Deine E-Mail-Domain ist nicht zugelassen.',
   unknown_user: 'Dein Konto ist hier nicht freigeschaltet. Bitte wende dich an die Administration.',
   inactive: 'Dein Konto ist deaktiviert.',
+  config: 'Die Anmeldung mit Microsoft ist nicht richtig eingerichtet. Bitte wende dich an die Administration.',
 };
 
 export function LoginPage() {
   const [params] = useSearchParams();
   const { data: cfg } = useQuery({
     queryKey: ['config'],
-    queryFn: () => api<{ localAuth: boolean; oidc: { label: string } | null }>('/api/config'),
+    queryFn: () => api<{ localAuth: boolean; localAdminsOnly?: boolean; oidc: { label: string } | null }>('/api/config'),
   });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(ERRORS[params.get('error') ?? ''] ?? '');
   const [busy, setBusy] = useState(false);
+  const [showLocal, setShowLocal] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
 
@@ -68,13 +70,20 @@ export function LoginPage() {
           </a>
         )}
 
-        {cfg?.oidc && cfg.localAuth && (
+        {cfg?.oidc && cfg.localAuth && !cfg.localAdminsOnly && (
           <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
             <div className="h-px flex-1 bg-slate-200" /> oder <div className="h-px flex-1 bg-slate-200" />
           </div>
         )}
 
-        {cfg?.localAuth && (
+        {cfg?.localAdminsOnly && !showLocal && (
+          <button type="button" onClick={() => setShowLocal(true)} className="mt-6 w-full text-center text-xs text-slate-400 hover:text-slate-600">
+            Notfallzugang für Administratoren
+          </button>
+        )}
+        {cfg?.localAdminsOnly && showLocal && <p className="mb-3 mt-6 text-center text-xs text-slate-500">Notfallzugang – nur für Administratoren</p>}
+
+        {cfg?.localAuth && (!cfg.localAdminsOnly || showLocal) && (
           <form onSubmit={login} className="space-y-3">
             <input className={inputCls} type="email" autoComplete="username" placeholder="E-Mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
             <input

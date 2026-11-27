@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
-import { config, oidcEnabled } from '../config.js';
 import { createSession, destroySession, verifyPassword } from '../auth.js';
+import { localAuthMode } from '../oidc.js';
+import { ssoConfig } from '../settings.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
 import { materialize, promoteWaiting } from '../recurring.js';
 import { publish, subscribe } from '../events.js';
@@ -38,21 +39,26 @@ export function registerApiRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/api/config', async () => ({
-    localAuth: config.localAuth,
-    oidc: oidcEnabled ? { label: config.oidc.label } : null,
-  }));
+  app.get('/api/config', async () => {
+    const [sso, mode] = await Promise.all([ssoConfig(), localAuthMode()]);
+    return { localAuth: mode !== 'off', localAdminsOnly: mode === 'admins', oidc: sso ? { label: sso.label } : null };
+  });
 
   app.post(
     '/api/auth/login',
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
-      if (!config.localAuth) return reply.code(404).send({ error: 'Lokale Anmeldung deaktiviert' });
+      const mode = await localAuthMode();
+      if (mode === 'off') return reply.code(404).send({ error: 'Lokale Anmeldung deaktiviert' });
       const body = z.object({ email: z.string(), password: z.string() }).parse(req.body);
-      const [user] = await sql<{ id: number; password_hash: string | null }[]>`
-        select id, password_hash from users where email = ${body.email.trim().toLowerCase()} and active`;
+      const [user] = await sql<{ id: number; password_hash: string | null; role: string }[]>`
+        select id, password_hash, role from users where email = ${body.email.trim().toLowerCase()} and active`;
       const ok = await verifyPassword(body.password, user?.password_hash ?? null);
       if (!user || !ok) return reply.code(401).send({ error: 'E-Mail oder Passwort falsch' });
+      // While SSO is active, local passwords are only an emergency access for admins
+      if (mode === 'admins' && user.role !== 'admin') {
+        return reply.code(403).send({ error: 'Bitte mit dem Microsoft-Konto anmelden.' });
+      }
       await createSession(reply, user.id);
       return { ok: true };
     },
@@ -169,6 +175,9 @@ export function registerApiRoutes(app: FastifyInstance) {
                 where b.rule_id = ${rule.id} and b.status = 'office' and b.desk_id is null`;
               conflicts += c.n;
             }
+            // The user sees these conflicts right away in the dialog – no extra mail
+            await tx`update bookings set conflict_notified = true
+                     where rule_id = ${rule.id} and status = 'office' and desk_id is null`;
           }
         }
       });

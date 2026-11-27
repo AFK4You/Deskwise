@@ -18,6 +18,7 @@ import { registerAdminRoutes } from './routes/admin.js';
 import { registerScreenRoutes } from './routes/screen.js';
 import { initEvents } from './events.js';
 import { startRecurringJob } from './recurring.js';
+import { startNotifyJob } from './notify.js';
 import { ensureAdmin, seedDemo } from './seed.js';
 
 declare module 'fastify' {
@@ -104,6 +105,7 @@ await ensureAdmin(log);
 await seedDemo(log);
 await initEvents();
 startRecurringJob(log);
+startNotifyJob(log);
 setInterval(() => cleanupSessions().catch(() => {}), 3600_000).unref();
 
 await app.listen({ port: config.port, host: config.host });
