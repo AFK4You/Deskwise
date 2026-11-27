@@ -1,0 +1,210 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { sql, isUniqueViolation } from '../db.js';
+import { config, oidcEnabled } from '../config.js';
+import { createSession, destroySession, verifyPassword } from '../auth.js';
+import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
+import { materialize } from '../recurring.js';
+import { publish, subscribe } from '../events.js';
+
+export const STATUSES = ['office', 'home', 'vacation', 'out', 'absent', 'holiday', 'school', 'unknown'] as const;
+
+const date = z.string().regex(DATE_RE);
+const slotSchema = z.object({
+  status: z.enum(STATUSES),
+  deskId: z.number().int().positive().nullable().optional(),
+});
+
+export function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
+  if (req.user?.role !== 'admin') {
+    reply.code(403).send({ error: 'Nur für Administratoren' });
+    return false;
+  }
+  return true;
+}
+
+function canEditUser(req: FastifyRequest, userId: number) {
+  return req.user!.id === userId || req.user!.role === 'admin';
+}
+
+export function registerApiRoutes(app: FastifyInstance) {
+  app.get('/api/health', async () => {
+    await sql`select 1`;
+    return { ok: true };
+  });
+
+  app.get('/api/config', async () => ({
+    localAuth: config.localAuth,
+    oidc: oidcEnabled ? { label: config.oidc.label } : null,
+  }));
+
+  app.post(
+    '/api/auth/login',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!config.localAuth) return reply.code(404).send({ error: 'Lokale Anmeldung deaktiviert' });
+      const body = z.object({ email: z.string(), password: z.string() }).parse(req.body);
+      const [user] = await sql<{ id: number; password_hash: string | null }[]>`
+        select id, password_hash from users where email = ${body.email.trim().toLowerCase()} and active`;
+      const ok = await verifyPassword(body.password, user?.password_hash ?? null);
+      if (!user || !ok) return reply.code(401).send({ error: 'E-Mail oder Passwort falsch' });
+      await createSession(reply, user.id);
+      return { ok: true };
+    },
+  );
+
+  app.post('/api/auth/logout', async (req, reply) => {
+    await destroySession(req, reply);
+    return { ok: true };
+  });
+
+  app.get('/api/me', async (req) => req.user);
+
+  app.patch('/api/me', async (req) => {
+    const body = z.object({ teamId: z.number().int().nullable() }).parse(req.body);
+    await sql`update users set team_id = ${body.teamId} where id = ${req.user!.id}`;
+    await publish({ type: 'meta' });
+    return { ok: true };
+  });
+
+  app.get('/api/meta', async () => {
+    const [teams, rooms, desks] = await Promise.all([
+      sql`select id, name from teams order by name`,
+      sql`select id, name, location, sort from rooms order by sort, name`,
+      sql`select id, room_id, name, active from desks order by name`,
+    ]);
+    return {
+      teams,
+      rooms: rooms.map((r) => ({ ...r, desks: desks.filter((d) => d.room_id === r.id) })),
+    };
+  });
+
+  app.get('/api/week', async (req) => {
+    const q = z.object({ start: date.optional() }).parse(req.query);
+    const start = mondayOf(q.start ?? today());
+    const end = addDays(start, 4);
+    const [users, bookings, holidays] = await Promise.all([
+      sql`select id, name, team_id from users where active order by name`,
+      sql`select user_id, day, slot, status, desk_id, (rule_id is not null) as recurring
+          from bookings where day between ${start} and ${end}`,
+      sql`select day, name from holidays where day between ${start} and ${end}`,
+    ]);
+    return {
+      start,
+      days: [0, 1, 2, 3, 4].map((i) => addDays(start, i)),
+      today: today(),
+      users,
+      bookings,
+      holidays,
+    };
+  });
+
+  app.put('/api/bookings', async (req, reply) => {
+    const body = z
+      .object({
+        userId: z.number().int(),
+        days: z.array(date).min(1).max(31),
+        am: slotSchema,
+        pm: slotSchema,
+        repeatWeekly: z.boolean().default(false),
+      })
+      .parse(req.body);
+    if (!canEditUser(req, body.userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    if (body.days.some((d) => isoWeekday(d) > 5)) return reply.code(400).send({ error: 'Nur Werktage buchbar' });
+    const slots = (['am', 'pm'] as const).map((slot) => {
+      const v = body[slot];
+      return { slot, status: v.status, deskId: v.status === 'office' ? (v.deskId ?? null) : null };
+    });
+    const deskIds = slots.map((s) => s.deskId).filter((x): x is number => x !== null);
+    if (deskIds.length) {
+      const found = await sql`select id from desks where id in ${sql(deskIds)} and active`;
+      if (found.length !== new Set(deskIds).size) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
+    }
+
+    let conflicts = 0;
+    try {
+      await sql.begin(async (tx) => {
+        for (const day of body.days) {
+          for (const s of slots) {
+            await tx`
+              insert into bookings (user_id, day, slot, status, desk_id, rule_id, updated_at)
+              values (${body.userId}, ${day}, ${s.slot}, ${s.status}, ${s.deskId}, null, now())
+              on conflict (user_id, day, slot) do update
+                set status = excluded.status, desk_id = excluded.desk_id, rule_id = null, updated_at = now()`;
+          }
+        }
+        if (body.repeatWeekly) {
+          const byWeekday = new Map(body.days.map((d) => [isoWeekday(d), d]));
+          for (const [weekday, day] of byWeekday) {
+            const [am, pm] = slots;
+            const [rule] = await tx<{ id: number }[]>`
+              insert into recurring_rules (user_id, weekday, am_status, am_desk_id, pm_status, pm_desk_id, valid_from)
+              values (${body.userId}, ${weekday}, ${am.status}, ${am.deskId}, ${pm.status}, ${pm.deskId}, ${day})
+              on conflict (user_id, weekday) do update set
+                am_status = excluded.am_status, am_desk_id = excluded.am_desk_id,
+                pm_status = excluded.pm_status, pm_desk_id = excluded.pm_desk_id,
+                valid_from = excluded.valid_from
+              returning id`;
+            await tx`delete from bookings where rule_id = ${rule.id} and day > ${day}`;
+            await materialize(tx, { ruleId: rule.id, from: addDays(day, 1) });
+            if (deskIds.length) {
+              const [c] = await tx<{ n: number }[]>`
+                select count(distinct b.day)::int as n from bookings b
+                where b.rule_id = ${rule.id} and b.status = 'office' and b.desk_id is null`;
+              conflicts += c.n;
+            }
+          }
+        }
+      });
+    } catch (err) {
+      if (isUniqueViolation(err, 'bookings_desk_unique')) {
+        return reply.code(409).send({ error: 'Dieser Platz ist bereits belegt.' });
+      }
+      throw err;
+    }
+    await publish({ type: 'bookings', days: body.days });
+    return { ok: true, conflicts };
+  });
+
+  app.get('/api/rules', async (req, reply) => {
+    const q = z.object({ userId: z.coerce.number().int().optional() }).parse(req.query);
+    const userId = q.userId ?? req.user!.id;
+    if (!canEditUser(req, userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    return sql`select id, user_id, weekday, am_status, am_desk_id, pm_status, pm_desk_id, valid_from
+               from recurring_rules where user_id = ${userId} order by weekday`;
+  });
+
+  app.delete('/api/rules/:id', async (req, reply) => {
+    const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
+    const [rule] = await sql<{ user_id: number }[]>`select user_id from recurring_rules where id = ${id}`;
+    if (!rule) return reply.code(404).send({ error: 'Nicht gefunden' });
+    if (!canEditUser(req, rule.user_id)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    const removed = await sql.begin(async (tx) => {
+      const rows = await tx<{ day: string }[]>`
+        delete from bookings where rule_id = ${id} and day >= ${today()} returning day`;
+      await tx`delete from recurring_rules where id = ${id}`;
+      return rows;
+    });
+    await publish({ type: 'bookings', days: [...new Set(removed.map((r) => r.day))] });
+    return { ok: true };
+  });
+
+  // Server-Sent Events: clients refetch affected weeks when something changes.
+  app.get('/api/events', (req, reply) => {
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    res.write('retry: 5000\n\n');
+    const unsubscribe = subscribe((payload) => res.write(`data: ${payload}\n\n`));
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.raw.on('close', () => {
+      clearInterval(ping);
+      unsubscribe();
+    });
+  });
+}

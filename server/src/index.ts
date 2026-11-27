@@ -1,0 +1,112 @@
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import compress from '@fastify/compress';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { ZodError } from 'zod';
+import { config } from './config.js';
+import { sql } from './db.js';
+import { migrate } from './migrate.js';
+import { cleanupSessions, userFromRequest, type SessionUser } from './auth.js';
+import { registerOidcRoutes } from './oidc.js';
+import { registerApiRoutes } from './routes/api.js';
+import { registerAdminRoutes } from './routes/admin.js';
+import { initEvents } from './events.js';
+import { startRecurringJob } from './recurring.js';
+import { ensureAdmin, seedDemo } from './seed.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: SessionUser | null;
+  }
+}
+
+const PUBLIC_API = ['/api/health', '/api/config', '/api/auth/'];
+
+const app = Fastify({
+  logger: { level: config.logLevel },
+  trustProxy: true,
+  disableRequestLogging: config.isProd,
+});
+
+await app.register(helmet, {
+  contentSecurityPolicy: {
+    directives: {
+      'img-src': ["'self'", 'data:'],
+      'connect-src': ["'self'"],
+      // Allow the OIDC redirect after login form posts
+      'form-action': ["'self'", 'https:'],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+});
+await app.register(compress, { global: true, threshold: 1024 });
+await app.register(cookie, { secret: config.sessionSecret });
+await app.register(rateLimit, { global: false });
+
+app.decorateRequest('user', null);
+app.addHook('onRequest', async (req, reply) => {
+  const path = req.url.split('?')[0];
+  if (!path.startsWith('/api/')) return;
+  if (PUBLIC_API.some((p) => path === p || (p.endsWith('/') && path.startsWith(p)))) return;
+  const user = await userFromRequest(req);
+  if (!user) return reply.code(401).send({ error: 'Nicht angemeldet' });
+  req.user = user;
+  // CSRF protection: browsers cannot send custom headers cross-site without CORS.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-deskly'] !== '1') {
+    return reply.code(403).send({ error: 'Ungültige Anfrage' });
+  }
+});
+
+app.setErrorHandler((err, req, reply) => {
+  if (err instanceof ZodError) {
+    return reply.code(400).send({ error: 'Ungültige Eingabe', details: err.issues });
+  }
+  const status = (err as { statusCode?: number }).statusCode ?? 500;
+  if (status >= 500) req.log.error(err);
+  return reply.code(status).send({ error: status >= 500 ? 'Interner Fehler' : (err as Error).message });
+});
+
+registerApiRoutes(app);
+registerOidcRoutes(app);
+registerAdminRoutes(app);
+
+// Serve the built web app (single container deployment)
+const staticDir = config.staticDir ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));
+if (existsSync(staticDir)) {
+  await app.register(fastifyStatic, {
+    root: staticDir,
+    wildcard: false,
+    setHeaders(res, path) {
+      res.setHeader(
+        'cache-control',
+        path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      );
+    },
+  });
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith('/api/') || req.method !== 'GET') return reply.code(404).send({ error: 'Nicht gefunden' });
+    return reply.header('cache-control', 'no-cache').sendFile('index.html');
+  });
+}
+
+const log = (msg: string) => app.log.info(msg);
+await migrate(log);
+await ensureAdmin(log);
+await seedDemo(log);
+await initEvents();
+startRecurringJob(log);
+setInterval(() => cleanupSessions().catch(() => {}), 3600_000).unref();
+
+await app.listen({ port: config.port, host: config.host });
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, async () => {
+    await app.close();
+    await sql.end({ timeout: 5 });
+    process.exit(0);
+  });
+}
