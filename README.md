@@ -56,8 +56,10 @@ Tests & Typprüfung: `npm test`, `npm run typecheck`.
 
 ## Deployment
 
-- **Test auf Proxmox:** [deploy/proxmox/README.md](deploy/proxmox/README.md)
+- **Intern auf Proxmox (HTTPS mit eigenem Zertifikat):** [deploy/proxmox/README.md](deploy/proxmox/README.md)
 - **Produktiv in Azure (öffentlich, SSO, ohne VPN):** [docs/azure.md](docs/azure.md)
+
+Deskly wird im Produktivbetrieb **nur über HTTPS** ausgeliefert (Reverse Proxy wie Caddy oder Azure-Ingress). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
 
 Konfiguration über Umgebungsvariablen, siehe [.env.example](.env.example).
 

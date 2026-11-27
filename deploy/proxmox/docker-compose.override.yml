@@ -1,0 +1,15 @@
+# Ergänzung zu docker-compose.yml für den internen Betrieb mit eigenem Zertifikat.
+# Wird von install.sh nach /opt/deskly kopiert und von Docker Compose automatisch geladen.
+# Voraussetzung in .env: COMPOSE_PROFILES=https und DOMAIN=<dns-name>
+services:
+  app:
+    # App nicht direkt veröffentlichen – nur über Caddy (HTTPS)
+    ports: !reset []
+
+  caddy:
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
