@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, Armchair } from 'lucide-react';
+import { Check, Armchair, Star, AlertTriangle } from 'lucide-react';
 import type { Slot, SlotValue, Status, Week } from '../lib/api';
 import { STATUS, STATUS_ORDER } from '../lib/status';
 import { dayLong, weekdayShort, dayShort, WEEKDAYS, isoWeekday } from '../lib/dates';
-import { useMeta, useSaveBooking } from '../lib/queries';
+import { useDeskLabels, useMe, useMeta, useSaveBooking } from '../lib/queries';
 import { Button, Modal, Toggle } from './ui';
 
 type Mode = 'full' | 'am' | 'pm';
@@ -27,6 +27,8 @@ export function BookingDialog({
   onToast: (msg: string, kind?: 'info' | 'error') => void;
 }) {
   const { data: meta } = useMeta();
+  const deskLabels = useDeskLabels();
+  const { data: me } = useMe();
   const save = useSaveBooking();
 
   const current = (slot: Slot): SlotValue => {
@@ -51,19 +53,70 @@ export function BookingDialog({
   };
   const slotsInScope: Slot[] = mode === 'full' ? ['am', 'pm'] : [mode];
 
-  // Who occupies which desk on the selected days/slots (excluding this user)
-  const occupied = useMemo(() => {
-    const names = new Map(week.users.map((u) => [u.id, u.name]));
-    const m = new Map<number, string>();
+  const names = useMemo(() => new Map(week.users.map((u) => [u.id, u.name])), [week]);
+
+  // Bookings of other users on a desk: "desk|day|slot" -> name
+  const othersByDesk = useMemo(() => {
+    const m = new Map<string, string>();
     for (const b of week.bookings) {
-      if (b.desk_id && b.user_id !== target.userId && days.includes(b.day) && slotsInScope.includes(b.slot)) {
-        m.set(b.desk_id, names.get(b.user_id) ?? '?');
-      }
+      if (b.desk_id && b.user_id !== target.userId) m.set(`${b.desk_id}|${b.day}|${b.slot}`, names.get(b.user_id) ?? '?');
     }
     return m;
-  }, [week, days, slotsInScope.join(), target.userId]);
+  }, [week, names, target.userId]);
+
+  /** Where a desk is taken by someone else on the selected days in the given slots. */
+  const takenOn = (deskId: number, slots: Slot[]) => {
+    const hits: { day: string; name: string }[] = [];
+    for (const day of days) {
+      const name = slots.map((s) => othersByDesk.get(`${deskId}|${day}|${s}`)).find(Boolean);
+      if (name) hits.push({ day, name });
+    }
+    return hits;
+  };
+
+  // Who occupies which desk on the selected days/slots (excluding this user)
+  const occupied = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const [key, name] of othersByDesk) {
+      const [desk, day, slot] = key.split('|');
+      if (days.includes(day) && slotsInScope.includes(slot as Slot)) m.set(Number(desk), name);
+    }
+    return m;
+  }, [othersByDesk, days, slotsInScope.join()]);
+
+  // Stammplatz of the person being booked (only if the desk still exists and is active)
+  const defaultDeskId = useMemo(() => {
+    const id = week.users.find((u) => u.id === target.userId)?.default_desk_id ?? null;
+    const active = meta?.rooms.some((r) => r.desks.some((d) => d.id === id && d.active));
+    return id && active ? id : null;
+  }, [week, meta, target.userId]);
+  const deskLabel = (id: number) => {
+    const l = deskLabels.get(id);
+    return l ? `${l.room} · Platz ${l.desk}` : `Platz #${id}`;
+  };
+  const dayLabel = (d: string) => `${weekdayShort(d)} ${dayShort(d)}`;
+  const listTaken = (hits: { day: string; name: string }[]) => hits.map((h) => `${dayLabel(h.day)} (${h.name})`).join(', ');
+
+  const defaultTaken = defaultDeskId ? takenOn(defaultDeskId, slotsInScope) : [];
+  const pickOfficeDesk = () => (defaultDeskId && !defaultTaken.length ? defaultDeskId : null);
+  const isSelf = me?.id === target.userId;
+
+  // Final check before saving: chosen desks must be free on every selected day
+  const sameDesk = am.status === 'office' && pm.status === 'office' && am.deskId === pm.deskId;
+  const checks: { deskId: number | null; slots: Slot[]; label: string }[] = sameDesk
+    ? [{ deskId: am.deskId, slots: ['am', 'pm'], label: '' }]
+    : [
+        { deskId: am.status === 'office' ? am.deskId : null, slots: ['am'], label: ' (Vormittag)' },
+        { deskId: pm.status === 'office' ? pm.deskId : null, slots: ['pm'], label: ' (Nachmittag)' },
+      ];
+  const conflicts = checks.flatMap((c) => {
+    if (!c.deskId) return [];
+    const hits = takenOn(c.deskId, c.slots);
+    return hits.length ? [{ deskId: c.deskId, label: c.label, hits }] : [];
+  });
 
   const submit = () => {
+    if (conflicts.length) return;
     save.mutate(
       { userId: target.userId, days, am, pm, repeatWeekly: repeat },
       {
@@ -95,7 +148,7 @@ export function BookingDialog({
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button onClick={submit} disabled={save.isPending}>
+          <Button onClick={submit} disabled={save.isPending || conflicts.length > 0}>
             <Check size={16} /> Speichern
           </Button>
         </>
@@ -133,7 +186,7 @@ export function BookingDialog({
           <button
             key={s}
             type="button"
-            onClick={() => setActive({ status: s, deskId: s === 'office' ? active.deskId : null })}
+            onClick={() => setActive({ status: s, deskId: s === 'office' ? (active.status === 'office' ? active.deskId : pickOfficeDesk()) : null })}
             className={`relative rounded-xl px-2 py-2.5 text-sm font-semibold transition ${STATUS[s].button} ${
               active.status === s ? 'ring-2 ring-indigo-500 ring-offset-2' : ''
             }`}
@@ -158,6 +211,15 @@ export function BookingDialog({
               Ohne festen Platz
             </button>
           </div>
+          {defaultDeskId && defaultTaken.length > 0 && active.deskId !== defaultDeskId && (
+            <div className="mb-3 flex gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>
+                {isSelf ? 'Dein Stammplatz' : `Der Stammplatz von ${target.userName}`} <b>{deskLabel(defaultDeskId)}</b> ist belegt: {listTaken(defaultTaken)}. Bitte
+                einen anderen Platz wählen.
+              </span>
+            </div>
+          )}
           <div className="space-y-3">
             {meta?.rooms.map((room) => {
               const desks = room.desks.filter((d) => d.active);
@@ -181,7 +243,7 @@ export function BookingDialog({
                           key={d.id}
                           type="button"
                           disabled={Boolean(by)}
-                          title={by ? `belegt: ${by}` : 'frei'}
+                          title={`${by ? `belegt: ${by}` : 'frei'}${d.id === defaultDeskId ? ' · Stammplatz' : ''}`}
                           onClick={() => setActive({ status: 'office', deskId: d.id })}
                           className={`min-w-12 rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${
                             selected
@@ -192,6 +254,7 @@ export function BookingDialog({
                           }`}
                         >
                           {d.name}
+                          {d.id === defaultDeskId && <Star size={11} className="-mt-0.5 ml-1 inline fill-current" aria-label="Stammplatz" />}
                         </button>
                       );
                     })}
@@ -200,6 +263,21 @@ export function BookingDialog({
               );
             })}
             {!meta?.rooms.length && <p className="text-sm text-slate-500">Noch keine Räume angelegt.</p>}
+          </div>
+        </div>
+      )}
+
+      {conflicts.length > 0 && (
+        <div className="mt-4 flex gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+          <div>
+            {conflicts.map((c) => (
+              <div key={c.label}>
+                <b>{deskLabel(c.deskId)}</b>
+                {c.label} ist bereits belegt: {listTaken(c.hits)}.
+              </div>
+            ))}
+            <div className="mt-0.5">Bitte einen anderen Platz wählen oder die Tage anpassen.</div>
           </div>
         </div>
       )}

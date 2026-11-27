@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, CalendarDays, Repeat, Settings } from 'lucide-react';
+import { LogOut, CalendarDays, Repeat, Settings, UserRound } from 'lucide-react';
 import { api, type Me } from '../lib/api';
-import { useMeta } from '../lib/queries';
+import { useDeskLabels, useMeta } from '../lib/queries';
+import { ProfileDialog } from './ProfileDialog';
 
 export function Logo() {
   return (
@@ -16,16 +18,15 @@ export function Logo() {
 export function Layout({ me }: { me: Me }) {
   const qc = useQueryClient();
   const { data: meta } = useMeta();
+  const desks = useDeskLabels();
+  const [profileOpen, setProfileOpen] = useState(false);
   const logout = async () => {
     await api('/api/auth/logout', { method: 'POST' });
     qc.clear();
     window.location.href = '/login';
   };
-  const changeTeam = async (teamId: number | null) => {
-    await api('/api/me', { method: 'PATCH', body: { teamId } });
-    qc.invalidateQueries({ queryKey: ['me'] });
-    qc.invalidateQueries({ queryKey: ['week'] });
-  };
+  const teamName = meta?.teams.find((t) => t.id === me.team_id)?.name;
+  const defaultDesk = me.default_desk_id ? desks.get(me.default_desk_id) : undefined;
   const link = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-900'}`;
 
@@ -53,22 +54,20 @@ export function Layout({ me }: { me: Me }) {
             )}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <div className="hidden text-right md:block">
-              <div className="text-sm font-medium leading-tight">{me.name}</div>
-              <select
-                className="-mr-1 cursor-pointer bg-transparent text-right text-xs text-slate-500 outline-none hover:text-slate-800"
-                value={me.team_id ?? ''}
-                onChange={(e) => changeTeam(e.target.value ? Number(e.target.value) : null)}
-                title="Mein Team"
-              >
-                <option value="">Kein Team</option>
-                {meta?.teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <button
+              onClick={() => setProfileOpen(true)}
+              className="flex items-center gap-2 rounded-lg px-2 py-1 text-right text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              title="Mein Profil: Team & Stammplatz"
+            >
+              <span className="hidden md:block">
+                <span className="block text-sm font-medium leading-tight text-slate-900">{me.name}</span>
+                <span className="block text-xs">
+                  {teamName ?? 'Kein Team'}
+                  {defaultDesk && ` · ${defaultDesk.room} · ${defaultDesk.desk}`}
+                </span>
+              </span>
+              <UserRound size={18} className="md:hidden" />
+            </button>
             <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900" title="Abmelden">
               <LogOut size={18} />
             </button>
@@ -76,6 +75,7 @@ export function Layout({ me }: { me: Me }) {
         </div>
       </header>
       <Outlet />
+      {profileOpen && <ProfileDialog me={me} onClose={() => setProfileOpen(false)} />}
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2, Pencil, Wand2 } from 'lucide-react';
 import { api, type Me } from '../lib/api';
-import { useMeta } from '../lib/queries';
+import { useDeskLabels, useMeta } from '../lib/queries';
+import { DeskSelect } from '../components/DeskSelect';
 import { dayLong } from '../lib/dates';
 import { Button, Modal, Select, Toast, inputCls } from '../components/ui';
 
@@ -11,6 +12,7 @@ type AdminUser = {
   email: string;
   name: string;
   team_id: number | null;
+  default_desk_id: number | null;
   role: 'user' | 'admin';
   active: boolean;
   has_password: boolean;
@@ -67,6 +69,7 @@ const card = 'rounded-2xl bg-white shadow-sm ring-1 ring-slate-200';
 
 function UsersTab({ me }: { me: Me }) {
   const { data: meta } = useMeta();
+  const deskLabels = useDeskLabels();
   const { data: users } = useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<AdminUser[]>('/api/admin/users') });
   const mut = useAdminMutation();
   const [edit, setEdit] = useState<Partial<AdminUser> & { password?: string } | null>(null);
@@ -78,6 +81,7 @@ function UsersTab({ me }: { me: Me }) {
       email: edit.email,
       name: edit.name,
       teamId: edit.team_id ?? null,
+      defaultDeskId: edit.default_desk_id ?? null,
       role: edit.role ?? 'user',
       active: edit.active,
       ...(edit.password ? { password: edit.password } : {}),
@@ -110,6 +114,7 @@ function UsersTab({ me }: { me: Me }) {
                 {u.email}
                 {u.has_sso && ' · SSO'}
                 {u.has_password && ' · Passwort'}
+                {u.default_desk_id && deskLabels.get(u.default_desk_id) && ` · Stammplatz ${deskLabels.get(u.default_desk_id)!.room} · ${deskLabels.get(u.default_desk_id)!.desk}`}
               </div>
             </div>
             <div className="hidden w-36 truncate text-sm text-slate-500 sm:block">{meta?.teams.find((t) => t.id === u.team_id)?.name ?? '—'}</div>
@@ -163,6 +168,9 @@ function UsersTab({ me }: { me: Me }) {
                 </Select>
               </Field>
             </div>
+            <Field label="Stammplatz (wird beim Buchen von „Büro“ vorausgewählt)">
+              <DeskSelect value={edit.default_desk_id ?? null} onChange={(v) => setEdit({ ...edit, default_desk_id: v })} />
+            </Field>
             <Field label={edit.id ? 'Neues Passwort (optional, für lokale Anmeldung)' : 'Passwort (optional, sonst nur SSO)'}>
               <input
                 className={inputCls}
