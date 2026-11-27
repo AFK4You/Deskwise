@@ -6,6 +6,7 @@ import { DATE_RE, today } from '../dates.js';
 import { materialize } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
+import { createApiKey } from '../apikeys.js';
 import { isActiveDesk, requireAdmin } from './api.js';
 
 const id = z.object({ id: z.coerce.number().int() });
@@ -131,6 +132,21 @@ export function registerAdminRoutes(app: FastifyInstance) {
     });
     admin.delete('/api/admin/desks/:id', async (req) => {
       await sql`delete from desks where id = ${id.parse(req.params).id}`;
+      return { ok: true };
+    });
+
+    // ---------- API keys (office screen)
+    admin.get('/api/admin/api-keys', async () =>
+      sql`select k.id, k.name, k.prefix, k.scope, k.created_at, k.last_used_at, u.name as created_by
+          from api_keys k left join users u on u.id = k.created_by order by k.created_at desc`,
+    );
+    admin.post('/api/admin/api-keys', async (req) => {
+      const b = z.object({ name: optText }).parse(req.body);
+      // The plain key is only part of this response.
+      return createApiKey(b.name, 'screen', req.user!.id);
+    });
+    admin.delete('/api/admin/api-keys/:id', async (req) => {
+      await sql`delete from api_keys where id = ${id.parse(req.params).id}`;
       return { ok: true };
     });
 

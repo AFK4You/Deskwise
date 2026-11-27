@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Pencil, Wand2 } from 'lucide-react';
+import { Plus, Trash2, Pencil, Wand2, KeyRound, Copy, Monitor } from 'lucide-react';
 import { api, type Me } from '../lib/api';
 import { useDeskLabels, useMeta } from '../lib/queries';
 import { DeskSelect } from '../components/DeskSelect';
@@ -24,6 +24,7 @@ const TABS = [
   ['teams', 'Teams'],
   ['rooms', 'Räume & Plätze'],
   ['holidays', 'Feiertage'],
+  ['apikeys', 'API-Keys'],
 ] as const;
 
 function useAdminMutation() {
@@ -61,6 +62,7 @@ export function AdminPage({ me }: { me: Me }) {
       {tab === 'teams' && <TeamsTab />}
       {tab === 'rooms' && <RoomsTab />}
       {tab === 'holidays' && <HolidaysTab />}
+      {tab === 'apikeys' && <ApiKeysTab />}
     </div>
   );
 }
@@ -425,6 +427,107 @@ function HolidaysTab() {
         ))}
         {holidays?.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Keine Feiertage für {year}.</div>}
       </div>
+    </>
+  );
+}
+
+type ApiKey = { id: number; name: string; prefix: string; scope: string; created_at: string; last_used_at: string | null; created_by: string | null };
+
+const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function ApiKeysTab() {
+  const { data: keys } = useQuery({ queryKey: ['admin', 'api-keys'], queryFn: () => api<ApiKey[]>('/api/admin/api-keys') });
+  const mut = useAdminMutation();
+  const [name, setName] = useState('');
+  const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const screenUrl = `${window.location.origin}/screen`;
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable: user can select the text */
+    }
+  };
+
+  return (
+    <>
+      <div className={`${card} mb-4 flex gap-3 p-4 text-sm text-slate-600`}>
+        <Monitor size={20} className="mt-0.5 shrink-0 text-indigo-600" />
+        <div>
+          <div className="font-semibold text-slate-900">Office-Screen</div>
+          Zeigt die heutige Büro-Belegung ohne Benutzer-Login. Auf dem Bildschirm{' '}
+          <a href="/screen" target="_blank" rel="noreferrer" className="font-medium text-indigo-600 hover:underline">
+            {screenUrl}
+          </a>{' '}
+          öffnen und einmalig einen API-Key eingeben – er wird im Browser des Screens gespeichert. Ein gelöschter Key sperrt den Screen sofort;
+          mit <code className="rounded bg-slate-100 px-1">/screen?reset</code> lässt sich der gespeicherte Key am Screen zurücksetzen.
+        </div>
+      </div>
+      <form
+        className="mb-3 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          mut.mutate(
+            { path: '/api/admin/api-keys', method: 'POST', body: { name } },
+            {
+              onSuccess: (res) => {
+                setCreated({ name, key: (res as { key: string }).key });
+                setName('');
+              },
+            },
+          );
+        }}
+      >
+        <input className={inputCls} placeholder="Name, z. B. Screen Empfang" value={name} onChange={(e) => setName(e.target.value)} required />
+        <Button type="submit" disabled={mut.isPending}>
+          <Plus size={16} /> API-Key
+        </Button>
+      </form>
+      {mut.error && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
+      <div className={`${card} divide-y divide-slate-100`}>
+        {keys?.map((k) => (
+          <div key={k.id} className="flex items-center gap-3 px-4 py-2.5">
+            <KeyRound size={16} className="shrink-0 text-slate-400" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{k.name}</div>
+              <div className="truncate text-xs text-slate-500">
+                <code>{k.prefix}…</code> · erstellt {dateTime(k.created_at)}
+                {k.created_by && ` von ${k.created_by}`} · {k.last_used_at ? `zuletzt benutzt ${dateTime(k.last_used_at)}` : 'noch nicht benutzt'}
+              </div>
+            </div>
+            <Button
+              variant="danger"
+              title="Löschen"
+              onClick={() => confirm(`API-Key „${k.name}“ löschen? Screens mit diesem Key zeigen danach nichts mehr an.`) && mut.mutate({ path: `/api/admin/api-keys/${k.id}`, method: 'DELETE' })}
+            >
+              <Trash2 size={15} />
+            </Button>
+          </div>
+        ))}
+        {keys?.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine API-Keys.</div>}
+      </div>
+      {created && (
+        <Modal
+          title={`API-Key „${created.name}“`}
+          onClose={() => setCreated(null)}
+          footer={<Button onClick={() => setCreated(null)}>Fertig</Button>}
+        >
+          <p className="mb-3 text-sm text-slate-600">
+            Der Key wird <b>nur jetzt</b> angezeigt. Am Screen unter <code className="rounded bg-slate-100 px-1">{screenUrl}</code> eingeben.
+          </p>
+          <div className="flex gap-2">
+            <input className={`${inputCls} font-mono`} readOnly value={created.key} onFocus={(e) => e.target.select()} />
+            <Button variant="outline" onClick={() => copy(created.key)}>
+              <Copy size={15} /> {copied ? 'Kopiert' : 'Kopieren'}
+            </Button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
