@@ -14,6 +14,7 @@ export type SessionUser = {
   name: string;
   role: 'user' | 'admin';
   team_id: number | null;
+  default_desk_id: number | null;
 };
 
 export async function hashPassword(pw: string): Promise<string> {
@@ -57,7 +58,7 @@ export async function userFromRequest(req: FastifyRequest): Promise<SessionUser 
   const id = req.cookies[SESSION_COOKIE];
   if (!id) return null;
   const [user] = await sql<SessionUser[]>`
-    select u.id, u.email, u.name, u.role, u.team_id
+    select u.id, u.email, u.name, u.role, u.team_id, u.default_desk_id
     from sessions s join users u on u.id = s.user_id
     where s.id_hash = ${sha256(id)} and s.expires_at > now() and u.active`;
   return user ?? null;

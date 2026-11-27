@@ -6,7 +6,7 @@ import { DATE_RE, today } from '../dates.js';
 import { materialize } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
-import { requireAdmin } from './api.js';
+import { isActiveDesk, requireAdmin } from './api.js';
 
 const id = z.object({ id: z.coerce.number().int() });
 const optText = z.string().trim().min(1).max(200);
@@ -26,7 +26,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
     // ---------- Users
     admin.get('/api/admin/users', async () =>
-      sql`select id, email, name, team_id, role, active, (password_hash is not null) as has_password,
+      sql`select id, email, name, team_id, default_desk_id, role, active, (password_hash is not null) as has_password,
                  (oidc_sub is not null) as has_sso
           from users order by active desc, name`,
     );
@@ -35,16 +35,18 @@ export function registerAdminRoutes(app: FastifyInstance) {
       email: z.string().trim().toLowerCase().email(),
       name: optText,
       teamId: z.number().int().nullable().optional(),
+      defaultDeskId: z.number().int().positive().nullable().optional(),
       role: z.enum(['user', 'admin']).default('user'),
       password: z.string().min(8).max(200).optional(),
       active: z.boolean().optional(),
     });
 
-    admin.post('/api/admin/users', async (req) => {
+    admin.post('/api/admin/users', async (req, reply) => {
       const b = userBody.parse(req.body);
+      if (b.defaultDeskId && !(await isActiveDesk(b.defaultDeskId))) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
       const hash = b.password ? await hashPassword(b.password) : null;
-      const [u] = await sql`insert into users (email, name, team_id, role, password_hash)
-                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.role}, ${hash}) returning id`;
+      const [u] = await sql`insert into users (email, name, team_id, default_desk_id, role, password_hash)
+                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.defaultDeskId ?? null}, ${b.role}, ${hash}) returning id`;
       return u;
     });
 
@@ -54,10 +56,12 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (userId === req.user!.id && (b.role === 'user' || b.active === false)) {
         return reply.code(400).send({ error: 'Du kannst dich nicht selbst herabstufen oder deaktivieren' });
       }
+      if (b.defaultDeskId && !(await isActiveDesk(b.defaultDeskId))) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
       const patch: Record<string, unknown> = {};
       if (b.email !== undefined) patch.email = b.email;
       if (b.name !== undefined) patch.name = b.name;
       if (b.teamId !== undefined) patch.team_id = b.teamId;
+      if (b.defaultDeskId !== undefined) patch.default_desk_id = b.defaultDeskId;
       if (b.role !== undefined) patch.role = b.role;
       if (b.active !== undefined) patch.active = b.active;
       if (b.password) patch.password_hash = await hashPassword(b.password);
