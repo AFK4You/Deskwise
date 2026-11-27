@@ -117,7 +117,7 @@ Entra Admin Center → **Unternehmensanwendungen → Deskwise → Bereitstellung
    - *Geheimes Token*: in Deskwise unter Microsoft 365 → **Token erzeugen** (wird nur einmal angezeigt)
    - **Verbindung testen** → Speichern
 3. **Zuordnungen**
-   - *Provision Microsoft Entra ID Groups*: **deaktivieren** (Deskwise nutzt keine Gruppen; Teams kommen aus der Abteilung)
+   - *Provision Microsoft Entra ID Groups*: kann aktiv bleiben oder deaktiviert werden. Deskwise speichert übertragene Gruppen samt Mitgliedern, die Rechte kommen aber ausschließlich aus den **App-Rollen** und das Team aus der Abteilung.
    - *Provision Microsoft Entra ID Users*, Attributzuordnungen – benötigt werden:
 
      | Entra-Attribut | Deskwise (SCIM) | |

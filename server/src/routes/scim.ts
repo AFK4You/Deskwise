@@ -20,6 +20,7 @@ const S_ENTERPRISE = 'urn:ietf:params:scim:schemas:extension:enterprise:2.0:User
 const S_LIST = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
 const S_PATCH = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
 const S_ERROR = 'urn:ietf:params:scim:api:messages:2.0:Error';
+const S_GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group';
 
 type Row = {
   id: number;
@@ -356,11 +357,7 @@ export function registerScimRoutes(app: FastifyInstance) {
       return send(reply, 204);
     });
 
-    // Group provisioning is not used (teams come from the department attribute)
-    scim.get(`${BASE}/Groups`, async (req, reply) => {
-      const q = req.query as Record<string, string>;
-      return send(reply, 200, { schemas: [S_LIST], totalResults: 0, startIndex: Number(q.startIndex) || 1, itemsPerPage: 0, Resources: [] });
-    });
+    registerGroupRoutes(scim);
   });
 }
 
@@ -368,4 +365,163 @@ function userId(req: FastifyRequest): number {
   const id = Number((req.params as { id: string }).id);
   if (!Number.isInteger(id) || id <= 0) throw new ScimError(404, 'User nicht gefunden');
   return id;
+}
+
+// ---------------------------------------------------------------- Groups
+// Entra provisions groups when "Provision Microsoft Entra ID Groups" is enabled. Deskwise stores
+// them with their members so provisioning does not fail; rights still come from app roles.
+
+type GroupRow = { id: number; external_id: string | null; display_name: string; created_at: Date };
+
+async function loadGroup(id: number): Promise<GroupRow> {
+  const [g] = await sql<GroupRow[]>`select id, external_id, display_name, created_at from scim_groups where id = ${id}`;
+  if (!g) throw new ScimError(404, `Gruppe ${id} nicht gefunden`);
+  return g;
+}
+
+async function toScimGroup(g: GroupRow, withMembers = true) {
+  const members = withMembers
+    ? await sql<{ id: number; name: string }[]>`
+        select u.id, u.name from scim_group_members m join users u on u.id = m.user_id where m.group_id = ${g.id} order by u.id`
+    : [];
+  return {
+    schemas: [S_GROUP],
+    id: String(g.id),
+    externalId: g.external_id ?? undefined,
+    displayName: g.display_name,
+    ...(withMembers ? { members: members.map((m) => ({ value: String(m.id), display: m.name })) } : {}),
+    meta: { resourceType: 'Group', created: new Date(g.created_at).toISOString(), location: `${config.publicUrl}${BASE}/Groups/${g.id}` },
+  };
+}
+
+/** Member references → existing user ids (unknown ids are ignored) */
+function memberIds(v: unknown): number[] {
+  const list = Array.isArray(v) ? v : v === null || v === undefined ? [] : [v];
+  return list
+    .map((m) => Number(m && typeof m === 'object' ? (m as Record<string, unknown>).value : m))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+async function addMembers(groupId: number, ids: number[]) {
+  if (!ids.length) return;
+  await sql`
+    insert into scim_group_members (group_id, user_id)
+    select ${groupId}, id from users where id in ${sql(ids)}
+    on conflict do nothing`;
+}
+
+async function setMembers(groupId: number, ids: number[]) {
+  await sql`delete from scim_group_members where group_id = ${groupId}`;
+  await addMembers(groupId, ids);
+}
+
+async function removeMembers(groupId: number, ids: number[]) {
+  if (ids.length) await sql`delete from scim_group_members where group_id = ${groupId} and user_id in ${sql(ids)}`;
+}
+
+async function updateGroupFields(id: number, f: { displayName?: string; externalId?: string | null }) {
+  const patch: Record<string, unknown> = {};
+  if (f.displayName) patch.display_name = f.displayName;
+  if (f.externalId !== undefined) patch.external_id = f.externalId;
+  if (!Object.keys(patch).length) return;
+  try {
+    await sql`update scim_groups set ${sql(patch)} where id = ${id}`;
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new ScimError(409, 'externalId wird schon verwendet', 'uniqueness');
+    throw err;
+  }
+}
+
+function registerGroupRoutes(scim: FastifyInstance) {
+  scim.get(`${BASE}/Groups`, async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    const startIndex = Math.max(1, Number(q.startIndex) || 1);
+    const count = Math.min(200, Math.max(0, Number(q.count ?? 100) || 0));
+    let where = sql`true`;
+    if (q.filter) {
+      const m = /^\s*(\w+)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(q.filter);
+      if (!m) throw new ScimError(400, `Filter nicht unterstützt: ${q.filter}`, 'invalidFilter');
+      const attr = m[1].toLowerCase();
+      const value = m[2].replace(/\\(.)/g, '$1');
+      if (attr === 'displayname') where = sql`lower(display_name) = ${value.toLowerCase()}`;
+      else if (attr === 'externalid') where = sql`external_id = ${value}`;
+      else if (attr === 'id') where = /^\d+$/.test(value) ? sql`id = ${Number(value)}` : sql`false`;
+      else throw new ScimError(400, `Filter-Attribut nicht unterstützt: ${m[1]}`, 'invalidFilter');
+    }
+    const withMembers = !String(q.excludedAttributes ?? '').toLowerCase().includes('members');
+    const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from scim_groups where ${where}`;
+    const rows = await sql<GroupRow[]>`
+      select id, external_id, display_name, created_at from scim_groups where ${where} order by id offset ${startIndex - 1} limit ${count}`;
+    const Resources = await Promise.all(rows.map((g) => toScimGroup(g, withMembers)));
+    return send(reply, 200, { schemas: [S_LIST], totalResults: total, startIndex, itemsPerPage: rows.length, Resources });
+  });
+
+  scim.get(`${BASE}/Groups/:id`, async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    const withMembers = !String(q.excludedAttributes ?? '').toLowerCase().includes('members');
+    return send(reply, 200, await toScimGroup(await loadGroup(userId(req)), withMembers));
+  });
+
+  scim.post(`${BASE}/Groups`, async (req, reply) => {
+    const b = req.body as Record<string, unknown>;
+    const displayName = str(b.displayName);
+    if (!displayName) throw new ScimError(400, 'displayName fehlt', 'invalidValue');
+    let id: number;
+    try {
+      [{ id }] = await sql<{ id: number }[]>`
+        insert into scim_groups (external_id, display_name) values (${str(b.externalId) ?? null}, ${displayName}) returning id`;
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new ScimError(409, 'Gruppe existiert bereits', 'uniqueness');
+      throw err;
+    }
+    await addMembers(id, memberIds(b.members));
+    return send(reply, 201, await toScimGroup(await loadGroup(id)));
+  });
+
+  scim.put(`${BASE}/Groups/:id`, async (req, reply) => {
+    const id = userId(req);
+    await loadGroup(id);
+    const b = req.body as Record<string, unknown>;
+    await updateGroupFields(id, { displayName: str(b.displayName), externalId: b.externalId === undefined ? undefined : (str(b.externalId) ?? null) });
+    if (b.members !== undefined) await setMembers(id, memberIds(b.members));
+    return send(reply, 200, await toScimGroup(await loadGroup(id)));
+  });
+
+  scim.patch(`${BASE}/Groups/:id`, async (req, reply) => {
+    const id = userId(req);
+    await loadGroup(id);
+    const ops = (req.body as Record<string, unknown>).Operations;
+    if (!Array.isArray(ops)) throw new ScimError(400, 'Operations fehlt', 'invalidSyntax');
+    for (const op of ops) {
+      const kind = String(op?.op ?? '').toLowerCase();
+      const path = String(op?.path ?? '').trim();
+      const lower = path.toLowerCase();
+      if (!['add', 'replace', 'remove'].includes(kind)) throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
+      if (lower === 'members' || lower.startsWith('members[')) {
+        // e.g. members[value eq "12"]
+        const filtered = /members\[\s*value\s+eq\s+"([^"]+)"\s*\]/i.exec(path);
+        const ids = filtered ? memberIds(filtered[1]) : memberIds(op.value);
+        if (kind === 'add') await addMembers(id, ids);
+        else if (kind === 'replace') await setMembers(id, ids);
+        else if (ids.length) await removeMembers(id, ids);
+        else await setMembers(id, []);
+      } else if (lower === 'displayname') {
+        await updateGroupFields(id, { displayName: str(op.value) });
+      } else if (lower === 'externalid') {
+        await updateGroupFields(id, { externalId: kind === 'remove' ? null : (str(op.value) ?? null) });
+      } else if (!path && op.value && typeof op.value === 'object') {
+        const v = op.value as Record<string, unknown>;
+        await updateGroupFields(id, { displayName: str(v.displayName), externalId: v.externalId === undefined ? undefined : (str(v.externalId) ?? null) });
+        if (v.members !== undefined) await (kind === 'add' ? addMembers(id, memberIds(v.members)) : setMembers(id, memberIds(v.members)));
+      }
+    }
+    return send(reply, 200, await toScimGroup(await loadGroup(id)));
+  });
+
+  scim.delete(`${BASE}/Groups/:id`, async (req, reply) => {
+    const id = userId(req);
+    await loadGroup(id);
+    await sql`delete from scim_groups where id = ${id}`;
+    return send(reply, 204);
+  });
 }
