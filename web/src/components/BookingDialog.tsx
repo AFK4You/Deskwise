@@ -121,7 +121,7 @@ export function BookingDialog({
       { userId: target.userId, days, am, pm, repeatWeekly: repeat },
       {
         onSuccess: (res) => {
-          if (res.conflicts > 0) onToast(`Serie gespeichert – an ${res.conflicts} Tag(en) war der Platz schon belegt (Büro ohne festen Platz).`);
+          if (res.conflicts > 0) onToast(`Serie gespeichert – an ${res.conflicts} Tag(en) ist der Platz durch eine ältere Serie belegt (Büro ohne festen Platz). Wird er frei, rückst du automatisch nach.`);
           else if (repeat) onToast('Wöchentliche Serie gespeichert');
         },
         onError: (e) => onToast((e as Error).message, 'error'),

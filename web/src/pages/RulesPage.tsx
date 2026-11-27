@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { Repeat, Trash2 } from 'lucide-react';
+import { Repeat, Trash2, AlertTriangle } from 'lucide-react';
 import { api, type Me, type Rule, type Status } from '../lib/api';
 import { STATUS } from '../lib/status';
 import { WEEKDAYS, dayShort } from '../lib/dates';
@@ -27,7 +27,7 @@ export function RulesPage({ me }: { me: Me }) {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-xl font-semibold">Regelmäßige Buchungen</h1>
       <p className="mb-5 text-sm text-slate-500">
-        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben.
+        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben. Serien werden 2 Wochen im Voraus eingetragen; wollen zwei Serien denselben Platz, hat die ältere Vorrang.
       </p>
       <div className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
         {isLoading && <div className="p-6 text-center text-sm text-slate-400">Lade…</div>}
@@ -51,6 +51,14 @@ export function RulesPage({ me }: { me: Me }) {
                   <span className={`rounded-md px-2 py-1 text-xs font-semibold ${STATUS[r.pm_status].cell}`}>NM: {label(r.pm_status, r.pm_desk_id)}</span>
                 )}
                 <span className="text-xs text-slate-400">seit {dayShort(r.valid_from)}</span>
+                {r.lost_days > 0 && (
+                  <span
+                    className="flex w-full items-center gap-1 text-xs text-amber-700"
+                    title="Eine ältere Serie hat diesen Platz an diesen Tagen. Du bist dort als Büro ohne festen Platz eingetragen und rückst automatisch nach, sobald er frei wird."
+                  >
+                    <AlertTriangle size={13} /> Platz an {r.lost_days} {r.lost_days === 1 ? 'Tag' : 'Tagen'} durch eine ältere Serie belegt – du rückst automatisch nach
+                  </span>
+                )}
               </div>
               <Button variant="danger" onClick={() => confirm(`Serie für ${WEEKDAYS[r.weekday]} beenden? Zukünftige Serienbuchungen werden entfernt.`) && del.mutate(r.id)}>
                 <Trash2 size={16} /> Beenden

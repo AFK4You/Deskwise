@@ -67,4 +67,4 @@ Konfiguration über Umgebungsvariablen, siehe [.env.example](.env.example).
 
 ## Datenmodell
 
-`bookings` hat eine Zeile pro Person, Tag und Halbtag (`am`/`pm`). Ein eindeutiger Index auf `(desk_id, day, slot)` macht Doppelbuchungen eines Platzes unmöglich. Serien (`recurring_rules`) werden ~6 Monate im Voraus als Buchungen angelegt (täglich fortgeschrieben). Explizite Einträge haben immer Vorrang, Feiertage werden übersprungen.
+`bookings` hat eine Zeile pro Person, Tag und Halbtag (`am`/`pm`). Ein eindeutiger Index auf `(desk_id, day, slot)` macht Doppelbuchungen eines Platzes unmöglich. Serien (`recurring_rules`) werden 2 Wochen im Voraus als Buchungen angelegt (`RECURRING_WEEKS_AHEAD`, stündlich fortgeschrieben). Explizite Einträge haben immer Vorrang, Feiertage werden übersprungen. Wollen zwei Serien denselben Platz, bekommt ihn die ältere; die jüngere steht an diesen Tagen als „Büro ohne festen Platz“ (markiert) und rückt automatisch nach, sobald der Platz frei wird.

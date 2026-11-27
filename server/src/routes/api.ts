@@ -4,7 +4,7 @@ import { sql, isUniqueViolation } from '../db.js';
 import { config, oidcEnabled } from '../config.js';
 import { createSession, destroySession, verifyPassword } from '../auth.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
-import { materialize } from '../recurring.js';
+import { materialize, promoteWaiting } from '../recurring.js';
 import { publish, subscribe } from '../events.js';
 
 export const STATUSES = ['office', 'home', 'vacation', 'out', 'absent', 'holiday', 'school', 'unknown'] as const;
@@ -101,8 +101,11 @@ export function registerApiRoutes(app: FastifyInstance) {
     const end = addDays(start, 4);
     const [users, bookings, holidays] = await Promise.all([
       sql`select id, name, team_id, default_desk_id from users where active order by name`,
-      sql`select user_id, day, slot, status, desk_id, (rule_id is not null) as recurring
-          from bookings where day between ${start} and ${end}`,
+      sql`select b.user_id, b.day, b.slot, b.status, b.desk_id, (b.rule_id is not null) as recurring,
+                 (b.status = 'office' and b.desk_id is null
+                   and (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end) is not null) as desk_lost
+          from bookings b left join recurring_rules r on r.id = b.rule_id
+          where b.day between ${start} and ${end}`,
       sql`select day, name from holidays where day between ${start} and ${end}`,
     ]);
     return {
@@ -178,7 +181,8 @@ export function registerApiRoutes(app: FastifyInstance) {
       }
       throw err;
     }
-    await publish({ type: 'bookings', days: body.days });
+    const promoted = await promoteWaiting();
+    await publish({ type: 'bookings', days: [...new Set([...body.days, ...promoted])] });
     return { ok: true, conflicts };
   });
 
@@ -186,8 +190,12 @@ export function registerApiRoutes(app: FastifyInstance) {
     const q = z.object({ userId: z.coerce.number().int().optional() }).parse(req.query);
     const userId = q.userId ?? req.user!.id;
     if (!canEditUser(req, userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
-    return sql`select id, user_id, weekday, am_status, am_desk_id, pm_status, pm_desk_id, valid_from
-               from recurring_rules where user_id = ${userId} order by weekday`;
+    return sql`
+      select r.id, r.user_id, r.weekday, r.am_status, r.am_desk_id, r.pm_status, r.pm_desk_id, r.valid_from,
+             (select count(distinct b.day)::int from bookings b
+              where b.rule_id = r.id and b.day >= ${today()} and b.status = 'office' and b.desk_id is null
+                and (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end) is not null) as lost_days
+      from recurring_rules r where r.user_id = ${userId} order by r.weekday`;
   });
 
   app.delete('/api/rules/:id', async (req, reply) => {
@@ -201,7 +209,8 @@ export function registerApiRoutes(app: FastifyInstance) {
       await tx`delete from recurring_rules where id = ${id}`;
       return rows;
     });
-    await publish({ type: 'bookings', days: [...new Set(removed.map((r) => r.day))] });
+    const promoted = await promoteWaiting();
+    await publish({ type: 'bookings', days: [...new Set([...removed.map((r) => r.day), ...promoted])] });
     return { ok: true };
   });
 

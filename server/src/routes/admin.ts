@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
 import { hashPassword } from '../auth.js';
 import { DATE_RE, today } from '../dates.js';
-import { materialize } from '../recurring.js';
+import { materialize, promoteWaiting } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
@@ -22,7 +22,11 @@ export function registerAdminRoutes(app: FastifyInstance) {
       return reply.send(err);
     });
     admin.addHook('onResponse', async (req) => {
-      if (req.method !== 'GET') await publish({ type: 'meta' });
+      if (req.method === 'GET') return;
+      // e.g. a reactivated desk or a deactivated user frees desks for waiting series
+      const promoted = await promoteWaiting().catch(() => []);
+      if (promoted.length) await publish({ type: 'bookings', days: promoted });
+      await publish({ type: 'meta' });
     });
 
     // ---------- Users

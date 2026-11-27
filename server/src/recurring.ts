@@ -1,18 +1,27 @@
 import type { TransactionSql } from 'postgres';
-import { sql, type Sql } from './db.js';
+import { sql, isUniqueViolation, type Sql } from './db.js';
 import { addDays, today } from './dates.js';
 import { config } from './config.js';
+import { publish } from './events.js';
 
 type Tx = Sql | TransactionSql<{ date: string }>;
+
+/** Last day that recurring rules are written for (today + RECURRING_WEEKS_AHEAD weeks). */
+export function horizon(): string {
+  return addDays(today(), config.recurringWeeksAhead * 7);
+}
 
 /**
  * Writes the bookings of recurring rules into the bookings table up to the horizon.
  * Never overwrites existing rows (explicit bookings win). If the rule's desk is
  * already taken on a day, the day is booked as office without a fixed desk.
+ *
+ * Several rules competing for the same desk: the older rule wins. Rows are inserted
+ * in rule age order, so ON CONFLICT DO NOTHING skips the younger ones deterministically.
  */
 export async function materialize(tx: Tx, opts: { ruleId?: number; from?: string } = {}) {
   const from = opts.from ?? today();
-  const to = addDays(today(), config.recurringWeeksAhead * 7);
+  const to = horizon();
   const ruleFilter = opts.ruleId ?? null;
   for (const withDesk of [true, false]) {
     await tx`
@@ -26,13 +35,60 @@ export async function materialize(tx: Tx, opts: { ruleId?: number; from?: string
         and extract(isodow from d) = r.weekday
         and d >= r.valid_from
         and not exists (select 1 from holidays h where h.day = d::date)
+      order by r.created_at, r.id, d, s.slot
       on conflict do nothing`;
   }
 }
 
+/** Rule bookings beyond the horizon (e.g. after lowering RECURRING_WEEKS_AHEAD) are removed. */
+export async function trimBeyondHorizon(tx: Tx): Promise<string[]> {
+  const rows = await tx<{ day: string }[]>`
+    delete from bookings where rule_id is not null and day > ${horizon()} returning day`;
+  return [...new Set(rows.map((r) => r.day))];
+}
+
+/**
+ * Series days that lost their desk to an older series (booked as office without desk)
+ * get the desk back as soon as it is free again – oldest series first.
+ * Returns the days that changed.
+ */
+export async function promoteWaiting(): Promise<string[]> {
+  const waiting = await sql<{ user_id: number; day: string; slot: string; desk_id: number }[]>`
+    select b.user_id, b.day, b.slot, x.desk_id
+    from bookings b
+    join recurring_rules r on r.id = b.rule_id
+    cross join lateral (select case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end as desk_id) x
+    join desks d on d.id = x.desk_id and d.active
+    where b.day >= ${today()} and b.status = 'office' and b.desk_id is null
+      and not exists (select 1 from bookings o where o.desk_id = x.desk_id and o.day = b.day and o.slot = b.slot)
+    order by r.created_at, r.id, b.day, b.slot`;
+  const changed = new Set<string>();
+  for (const w of waiting) {
+    try {
+      const res = await sql`
+        update bookings set desk_id = ${w.desk_id}, updated_at = now()
+        where user_id = ${w.user_id} and day = ${w.day} and slot = ${w.slot} and desk_id is null and status = 'office'`;
+      if (res.count) changed.add(w.day);
+    } catch (err) {
+      // Another waiting series (or a booking in the meantime) took the desk first
+      if (!isUniqueViolation(err, 'bookings_desk_unique')) throw err;
+    }
+  }
+  return [...changed];
+}
+
+/** Fill up to the horizon, trim beyond it and let waiting series move up. */
+export async function runRecurring() {
+  await materialize(sql);
+  const trimmed = await trimBeyondHorizon(sql);
+  const promoted = await promoteWaiting();
+  const days = [...new Set([...trimmed, ...promoted])];
+  if (days.length) await publish({ type: 'bookings', days });
+}
+
 export function startRecurringJob(log: (msg: string) => void) {
-  const run = () =>
-    materialize(sql).catch((err) => log(`recurring job failed: ${(err as Error).message}`));
+  const run = () => runRecurring().catch((err) => log(`recurring job failed: ${(err as Error).message}`));
   void run();
-  setInterval(run, 6 * 60 * 60 * 1000).unref();
+  // Hourly: new day at the end of the horizon and moving up waiting series
+  setInterval(run, 60 * 60 * 1000).unref();
 }

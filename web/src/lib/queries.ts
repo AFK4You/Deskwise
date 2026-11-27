@@ -92,6 +92,7 @@ export function useSaveBooking() {
               status: input[slot].status,
               desk_id: input[slot].status === 'office' ? input[slot].deskId : null,
               recurring: false,
+              desk_lost: false,
             })),
           );
         qc.setQueryData<Week>(['week', w], { ...prev, bookings: [...keep, ...added] });

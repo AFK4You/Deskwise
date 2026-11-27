@@ -1,4 +1,4 @@
-import { Repeat } from 'lucide-react';
+import { Repeat, AlertTriangle } from 'lucide-react';
 import type { Booking } from '../lib/api';
 import { STATUS } from '../lib/status';
 
@@ -49,10 +49,16 @@ export function Cell({
   }
 
   const recurring = am?.recurring || pm?.recurring;
+  const lost = am?.desk_lost || pm?.desk_lost;
+  const lostIcon = lost && (
+    <AlertTriangle size={12} className="absolute left-1.5 top-1.5 text-amber-300" aria-label="Serienplatz belegt" />
+  );
+  const lostTitle = lost ? 'Der Platz dieser Serie ist an diesem Tag durch eine ältere Serie belegt – Büro ohne festen Platz. Wird er frei, rückst du automatisch nach.' : undefined;
   if (same(am, pm)) {
     const s = STATUS[am?.status ?? 'unknown'];
     return (
-      <button type="button" disabled={!interactive} onClick={onClick} className={`${base} items-center justify-center ${s.cell}`}>
+      <button type="button" disabled={!interactive} onClick={onClick} className={`${base} items-center justify-center ${s.cell}`} title={lostTitle}>
+        {lostIcon}
         <span className="truncate px-2">{empty ? (emptyHint ?? '—') : bookingLabel(am, desks)}</span>
         {recurring && <Repeat size={11} className="absolute right-1.5 top-1.5 opacity-60" />}
       </button>
@@ -64,8 +70,9 @@ export function Cell({
       disabled={!interactive}
       onClick={onClick}
       className={base}
-      title={`Vormittag: ${bookingLabel(am, desks)} · Nachmittag: ${bookingLabel(pm, desks)}`}
+      title={`Vormittag: ${bookingLabel(am, desks)} · Nachmittag: ${bookingLabel(pm, desks)}${lostTitle ? `\n${lostTitle}` : ''}`}
     >
+      {lostIcon}
       {[am, pm].map((b, i) => (
         <span key={i} className={`flex flex-1 items-center justify-center truncate px-1 ${STATUS[b?.status ?? 'unknown'].cell}`}>
           <span className="truncate">{bookingLabel(b, desks, true)}</span>

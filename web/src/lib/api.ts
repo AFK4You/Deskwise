@@ -33,7 +33,16 @@ export type Team = { id: number; name: string };
 export type Desk = { id: number; room_id: number; name: string; active: boolean };
 export type Room = { id: number; name: string; location: string | null; sort: number; desks: Desk[] };
 export type Meta = { teams: Team[]; rooms: Room[] };
-export type Booking = { user_id: number; day: string; slot: Slot; status: Status; desk_id: number | null; recurring: boolean };
+export type Booking = {
+  user_id: number;
+  day: string;
+  slot: Slot;
+  status: Status;
+  desk_id: number | null;
+  recurring: boolean;
+  /** Series day whose desk is taken by an older series (office without desk until it is free) */
+  desk_lost?: boolean;
+};
 export type WeekUser = { id: number; name: string; team_id: number | null; default_desk_id: number | null };
 export type Week = {
   start: string;
@@ -52,5 +61,6 @@ export type Rule = {
   pm_status: Status;
   pm_desk_id: number | null;
   valid_from: string;
+  lost_days: number;
 };
 export type SlotValue = { status: Status; deskId: number | null };
