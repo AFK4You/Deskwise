@@ -6,6 +6,7 @@
 #   DESKWISE_DOMAIN=deskwise.firma.local bash /opt/deskwise/deploy/proxmox/install.sh
 #
 # DESKWISE_DOMAIN: DNS-Name, unter dem Deskwise erreichbar ist (Standard: FQDN des Containers).
+# DESKWISE_DEMO=true: Demo-Räume, -Personen und -Buchungen anlegen (nur für Tests).
 # LXC-Hinweis: Container mit den Features "nesting=1" und "keyctl=1" anlegen, sonst läuft Docker nicht.
 set -euo pipefail
 
@@ -49,7 +50,7 @@ SESSION_SECRET=$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '/+=')
-SEED_DEMO=true
+SEED_DEMO=${DESKWISE_DEMO:-false}
 HOLIDAY_STATE=
 DESKWISE_IMAGE=${DESKWISE_IMAGE:-ghcr.io/afk4you/deskwise:latest}
 TZ=Europe/Berlin
