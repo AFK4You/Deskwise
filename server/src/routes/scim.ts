@@ -91,12 +91,30 @@ function workEmail(emails: unknown): string | undefined {
   return str(e?.value);
 }
 
-/** SCIM roles → role values (Entra sends {value, display, type, primary}) */
+/**
+ * SCIM roles → role values. Entra (AppRoleAssignmentsComplex) sends
+ * {value: "{\"id\":\"…\",\"value\":\"Admin\",\"displayName\":\"Admin\"}"} – the role as a JSON string –
+ * other clients send {value: "Admin", display: "Admin"} or plain strings.
+ */
 function roleValues(v: unknown): string[] {
   const list = Array.isArray(v) ? v : v === null || v === undefined ? [] : [v];
-  return list
-    .map((r) => (r && typeof r === 'object' ? str((r as Record<string, unknown>).value) ?? str((r as Record<string, unknown>).display) : str(r)))
-    .filter((x): x is string => Boolean(x));
+  const one = (r: unknown): string | undefined => {
+    if (r && typeof r === 'object') {
+      const o = r as Record<string, unknown>;
+      return one(o.value) ?? str(o.displayName) ?? str(o.display);
+    }
+    const s = str(r);
+    if (s?.startsWith('{')) {
+      try {
+        const o = JSON.parse(s) as Record<string, unknown>;
+        return str(o.value) ?? str(o.displayName);
+      } catch {
+        return s;
+      }
+    }
+    return s;
+  };
+  return [...new Set(list.map(one).filter((x): x is string => Boolean(x)))];
 }
 
 /** Full resource (POST/PUT) → fields */
@@ -128,7 +146,9 @@ function applyPath(f: Fields, path: string, value: unknown, remove: boolean, kin
   else if (lower === 'externalid') f.externalId = str(v) ?? null;
   else if (lower === 'active') f.active = remove ? false : bool(v);
   else if (lower === 'roles' || lower.startsWith('roles[')) {
-    const op = kind === 'remove' ? 'remove' : kind === 'add' ? 'add' : 'set';
+    // Entra always sends the complete list of assigned app roles as "Add" and never "Remove"
+    // (known behaviour), so add/replace both replace the list – otherwise a revoked admin role would stay.
+    const op = kind === 'remove' ? 'remove' : 'set';
     // "remove roles" without value clears them
     const values = roleValues(value);
     (f.roleOps ??= []).push(op === 'remove' && !values.length ? { op: 'set', values: [] } : { op, values });
