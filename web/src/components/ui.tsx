@@ -29,17 +29,17 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
-        className={`flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
+        className={`flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white dark:bg-slate-900 shadow-2xl sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-lg'}`}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 px-5 py-4">
           <h2 className="text-base font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="Schließen">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300" aria-label="Schließen">
             <X size={18} />
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 dark:border-slate-800 px-5 py-3">{footer}</div>}
       </div>
     </div>
   );
@@ -52,9 +52,9 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' | 'outline' }) {
   const styles = {
     primary: 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm',
-    outline: 'bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50',
-    ghost: 'text-slate-600 hover:bg-slate-100',
-    danger: 'text-rose-600 hover:bg-rose-50',
+    outline: 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 ring-1 ring-inset ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800',
+    ghost: 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800',
+    danger: 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15',
   }[variant];
   return (
     <button
@@ -66,13 +66,13 @@ export function Button({
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode }) {
   return (
-    <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm text-slate-700">
+    <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 rounded-full transition ${checked ? 'bg-indigo-600' : 'bg-slate-300'}`}
+        className={`relative h-5 w-9 rounded-full transition ${checked ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'}`}
       >
         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`} />
       </button>
@@ -82,7 +82,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
 }
 
 export const inputCls =
-  'w-full rounded-lg border-0 bg-white px-3 py-2 text-sm ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 outline-none';
+  'w-full rounded-lg border-0 bg-white dark:bg-slate-900 px-3 py-2 text-sm ring-1 ring-inset ring-slate-200 dark:ring-slate-700 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none';
 
 export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...props} className={`${inputCls} pr-8 ${props.className ?? ''}`} />;
@@ -95,7 +95,7 @@ export function Toast({ message, kind = 'info', onDone }: { message: string; kin
   }, [onDone]);
   return (
     <div className="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 px-4">
-      <div className={`rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${kind === 'error' ? 'bg-rose-600' : 'bg-slate-900'}`}>
+      <div className={`rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${kind === 'error' ? 'bg-rose-600' : 'bg-slate-900 dark:bg-slate-700'}`}>
         {message}
       </div>
     </div>

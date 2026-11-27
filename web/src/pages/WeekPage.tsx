@@ -118,17 +118,17 @@ export function WeekPage({ me }: { me: Me }) {
     <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
       {/* Week navigation */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1 rounded-xl bg-white p-1 shadow-sm ring-1 ring-slate-200">
-          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100" onClick={() => setStart(addDays(start, -7))} aria-label="Vorherige Woche">
+        <div className="flex items-center gap-1 rounded-xl bg-white dark:bg-slate-900 p-1 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
+          <button className="rounded-lg p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => setStart(addDays(start, -7))} aria-label="Vorherige Woche">
             <ChevronLeft size={18} />
           </button>
           <div className="min-w-40 px-2 text-center">
             <div className="text-sm font-semibold">KW {kw}</div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               {dayShort(start)} – {dayShort(addDays(start, 4))}{start.slice(0, 4)}
             </div>
           </div>
-          <button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100" onClick={() => setStart(addDays(start, 7))} aria-label="Nächste Woche">
+          <button className="rounded-lg p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" onClick={() => setStart(addDays(start, 7))} aria-label="Nächste Woche">
             <ChevronRight size={18} />
           </button>
         </div>
@@ -147,7 +147,7 @@ export function WeekPage({ me }: { me: Me }) {
       {!roomView && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-64">
-            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input className={`${inputCls} pl-9`} placeholder="Person suchen…" value={q} onChange={(e) => setQ(e.target.value)} disabled={onlyMe} />
           </div>
           <Select className="!w-auto" value={teamId} onChange={(e) => setTeamId(Number(e.target.value))} disabled={onlyMe}>
@@ -163,7 +163,7 @@ export function WeekPage({ me }: { me: Me }) {
             <option value="team">Nach Team</option>
             <option value="office">Büro-Tage zuerst</option>
           </Select>
-          <div className="ml-auto hidden flex-wrap gap-3 text-xs text-slate-500 lg:flex">
+          <div className="ml-auto hidden flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400 lg:flex">
             {STATUS_ORDER.filter((s) => s !== 'unknown').map((s) => (
               <span key={s} className="flex items-center gap-1.5">
                 <span className={`h-2.5 w-2.5 rounded-sm ${STATUS[s].dot}`} />
@@ -175,15 +175,15 @@ export function WeekPage({ me }: { me: Me }) {
       )}
 
       {isLoading || !week ? (
-        <div className="rounded-2xl bg-white p-10 text-center text-slate-400 shadow-sm ring-1 ring-slate-200">Lade…</div>
+        <div className="rounded-2xl bg-white dark:bg-slate-900 p-10 text-center text-slate-400 dark:text-slate-500 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">Lade…</div>
       ) : roomView ? (
         <RoomView week={week} me={me} onBook={setDialog} />
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div className="overflow-x-auto rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
           <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-0">
             <thead>
               <tr>
-                <th className="sticky left-0 z-20 w-32 sm:w-52 border-b border-slate-200 bg-white px-4 py-3 text-left text-xs font-medium text-slate-500">
+                <th className="sticky left-0 z-20 w-32 sm:w-52 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
                   <span className="flex items-center gap-1.5">
                     <Users size={14} /> {rows.length} Personen
                   </span>
@@ -192,14 +192,14 @@ export function WeekPage({ me }: { me: Me }) {
                   const st = dayStats.get(d)!;
                   const isToday = d === week.today;
                   return (
-                    <th key={d} className={`border-b border-slate-200 px-1.5 py-2.5 text-center ${isToday ? 'bg-indigo-50/60' : ''}`}>
-                      <div className={`text-sm font-semibold ${isToday ? 'text-indigo-700' : 'text-slate-800'}`}>
-                        {weekdayShort(d)} <span className="font-normal text-slate-500">{dayShort(d)}</span>
+                    <th key={d} className={`border-b border-slate-200 dark:border-slate-800 px-1.5 py-2.5 text-center ${isToday ? 'bg-indigo-50/60 dark:bg-indigo-500/10' : ''}`}>
+                      <div className={`text-sm font-semibold ${isToday ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-200'}`}>
+                        {weekdayShort(d)} <span className="font-normal text-slate-500 dark:text-slate-400">{dayShort(d)}</span>
                       </div>
                       {holidays.has(d) ? (
-                        <div className="mt-0.5 truncate text-[11px] font-medium text-orange-600">{holidays.get(d)}</div>
+                        <div className="mt-0.5 truncate text-[11px] font-medium text-orange-600 dark:text-orange-400">{holidays.get(d)}</div>
                       ) : (
-                        <div className="mt-0.5 text-[11px] font-normal text-slate-500" title="Personen im Büro · freie Plätze">
+                        <div className="mt-0.5 text-[11px] font-normal text-slate-500 dark:text-slate-400" title="Personen im Büro · freie Plätze">
                           <Building2 size={11} className="mr-0.5 inline -translate-y-px" />
                           {st.office} im Büro{totalDesks > 0 && <> · {Math.max(0, totalDesks - st.desksUsed)} frei</>}
                         </div>
@@ -213,13 +213,13 @@ export function WeekPage({ me }: { me: Me }) {
               {rows.map((u) => {
                 const self = u.id === me.id;
                 return (
-                  <tr key={u.id} className={self ? 'bg-indigo-50/40' : 'hover:bg-slate-50/70'}>
-                    <td className={`sticky left-0 z-10 border-b border-slate-100 px-3 sm:px-4 py-1.5 ${self ? 'bg-indigo-50' : 'bg-white'}`}>
-                      <div className={`truncate text-sm font-medium ${self ? 'text-indigo-700' : 'text-slate-800'}`}>{u.name}</div>
-                      {u.team_id && <div className="truncate text-[11px] text-slate-400">{teamName.get(u.team_id)}</div>}
+                  <tr key={u.id} className={self ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/50'}>
+                    <td className={`sticky left-0 z-10 border-b border-slate-100 dark:border-slate-800 px-3 sm:px-4 py-1.5 ${self ? 'bg-indigo-50 dark:bg-indigo-500/15' : 'bg-white dark:bg-slate-900'}`}>
+                      <div className={`truncate text-sm font-medium ${self ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-200'}`}>{u.name}</div>
+                      {u.team_id && <div className="truncate text-[11px] text-slate-400 dark:text-slate-500">{teamName.get(u.team_id)}</div>}
                     </td>
                     {week.days.map((d) => (
-                      <td key={d} className={`border-b border-slate-100 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40' : ''}`}>
+                      <td key={d} className={`border-b border-slate-100 dark:border-slate-800 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : ''}`}>
                         <Cell
                           am={get(u.id, d, 'am')}
                           pm={get(u.id, d, 'pm')}
@@ -235,7 +235,7 @@ export function WeekPage({ me }: { me: Me }) {
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
                     Keine Personen gefunden.
                   </td>
                 </tr>
@@ -265,17 +265,17 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
   return (
     <div className="space-y-4">
       {meta?.rooms.map((room) => (
-        <div key={room.id} className="overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+        <div key={room.id} className="overflow-x-auto rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
           <table className="w-full min-w-[760px] table-fixed border-separate border-spacing-0">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 w-40 border-b border-slate-200 bg-white px-4 py-2.5 text-left text-sm font-semibold">
+                <th className="sticky left-0 z-10 w-40 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 text-left text-sm font-semibold">
                   {room.name}
-                  {room.location && <div className="text-[11px] font-normal text-slate-400">{room.location}</div>}
+                  {room.location && <div className="text-[11px] font-normal text-slate-400 dark:text-slate-500">{room.location}</div>}
                 </th>
                 {week.days.map((d) => (
-                  <th key={d} className={`border-b border-slate-200 px-1.5 py-2.5 text-center text-sm font-semibold ${d === week.today ? 'bg-indigo-50/60 text-indigo-700' : ''}`}>
-                    {weekdayShort(d)} <span className="font-normal text-slate-500">{dayShort(d)}</span>
+                  <th key={d} className={`border-b border-slate-200 dark:border-slate-800 px-1.5 py-2.5 text-center text-sm font-semibold ${d === week.today ? 'bg-indigo-50/60 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300' : ''}`}>
+                    {weekdayShort(d)} <span className="font-normal text-slate-500 dark:text-slate-400">{dayShort(d)}</span>
                   </th>
                 ))}
               </tr>
@@ -285,7 +285,7 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
                 .filter((d) => d.active)
                 .map((desk) => (
                   <tr key={desk.id}>
-                    <td className="sticky left-0 z-10 border-b border-slate-100 bg-white px-4 py-1.5 text-sm font-medium text-slate-700">Platz {desk.name}</td>
+                    <td className="sticky left-0 z-10 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">Platz {desk.name}</td>
                     {week.days.map((d) => {
                       const am = byDesk.get(`${desk.id}|${d}|am`);
                       const pm = byDesk.get(`${desk.id}|${d}|pm`);
@@ -293,9 +293,9 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
                       const sameUser = am?.user_id === pm?.user_id;
                       const mine = am?.user_id === me.id || pm?.user_id === me.id;
                       return (
-                        <td key={d} className={`border-b border-slate-100 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40' : ''}`}>
+                        <td key={d} className={`border-b border-slate-100 dark:border-slate-800 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : ''}`}>
                           {free && !me.planning ? (
-                            <div className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 text-[13px] font-medium text-emerald-700">
+                            <div className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-500/10 text-[13px] font-medium text-emerald-700 dark:text-emerald-300">
                               frei
                             </div>
                           ) : free ? (
@@ -309,7 +309,7 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
                                   preset: { am: { status: 'office', deskId: desk.id }, pm: { status: 'office', deskId: desk.id } },
                                 })
                               }
-                              className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 text-[13px] font-medium text-emerald-700 transition hover:bg-emerald-100"
+                              className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-500/10 text-[13px] font-medium text-emerald-700 dark:text-emerald-300 transition hover:bg-emerald-100 dark:hover:bg-emerald-500/25"
                             >
                               frei · buchen
                             </button>
@@ -321,7 +321,7 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
                                 [am, pm].map((b, i) => (
                                   <span
                                     key={i}
-                                    className={`flex flex-1 items-center justify-center truncate px-1 ${b ? 'bg-indigo-900 text-white' : 'bg-emerald-50 text-emerald-700'}`}
+                                    className={`flex flex-1 items-center justify-center truncate px-1 ${b ? 'bg-indigo-900 text-white' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}`}
                                     title={i === 0 ? 'Vormittag' : 'Nachmittag'}
                                   >
                                     <span className="truncate">{b ? firstName(b.user_id).split(' ')[0] : 'frei'}</span>
@@ -340,7 +340,7 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
         </div>
       ))}
       {!meta?.rooms.length && (
-        <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-400 shadow-sm ring-1 ring-slate-200">
+        <div className="rounded-2xl bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-400 dark:text-slate-500 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
           Noch keine Räume angelegt – das geht unter „Verwaltung“.
         </div>
       )}

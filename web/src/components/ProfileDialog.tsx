@@ -32,7 +32,7 @@ export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) 
     <Modal
       title={
         <span>
-          Mein Profil <span className="font-normal text-slate-500">· {me.name}</span>
+          Mein Profil <span className="font-normal text-slate-500 dark:text-slate-400">· {me.name}</span>
         </span>
       }
       onClose={onClose}
@@ -48,26 +48,26 @@ export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) 
       }
     >
       <div className="space-y-4">
-        {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+        {error && <div className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{error}</div>}
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-500">Team</span>
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-inset ring-slate-200">
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Team</span>
+          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 ring-1 ring-inset ring-slate-200 dark:ring-slate-700">
             {meta?.teams.find((t) => t.id === me.team_id)?.name ?? 'Kein Team'}
           </div>
-          <span className="mt-1 block text-xs text-slate-500">Das Team legt die Verwaltung fest.</span>
+          <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Das Team legt die Verwaltung fest.</span>
         </div>
         {!me.planning && (
-          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-600 dark:text-slate-300">
             Dies ist ein reines Verwaltungskonto: Es erscheint nicht in der Wochenübersicht und auf dem Office-Screen.
           </div>
         )}
         {me.planning && (
         <label className="block">
-          <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
             <Armchair size={14} /> Stammplatz
           </span>
           <DeskSelect value={deskId} onChange={setDeskId} />
-          <span className="mt-1.5 block text-xs text-slate-500">
+          <span className="mt-1.5 block text-xs text-slate-500 dark:text-slate-400">
             Wird beim Buchen von „Büro“ automatisch vorausgewählt, wenn er frei ist. Andere können den Platz trotzdem buchen.
           </span>
         </label>

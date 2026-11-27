@@ -17,12 +17,12 @@ export function useAdminMutation() {
   return { ...m, error, clearError: () => setError('') };
 }
 
-export const card = 'rounded-2xl bg-white shadow-sm ring-1 ring-slate-200';
+export const card = 'rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700';
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
       {children}
     </label>
   );

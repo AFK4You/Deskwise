@@ -37,12 +37,12 @@ export function AdminPage({ me }: { me: Me }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
       <h1 className="mb-4 text-xl font-semibold">Verwaltung</h1>
-      <div className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 text-sm font-medium">
+      <div className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-sm font-medium">
         {TABS.map(([k, label]) => (
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`whitespace-nowrap rounded-lg px-3 py-1.5 transition ${tab === k ? 'bg-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+            className={`whitespace-nowrap rounded-lg px-3 py-1.5 transition ${tab === k ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'}`}
           >
             {label}
           </button>
@@ -93,17 +93,17 @@ function UsersTab({ me }: { me: Me }) {
           <Plus size={16} /> Benutzer
         </Button>
       </div>
-      <div className={`${card} divide-y divide-slate-100`}>
+      <div className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
         {shown.map((u) => (
           <div key={u.id} className={`flex items-center gap-3 px-4 py-2.5 ${u.active ? '' : 'opacity-50'}`}>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">
                 {u.name}
-                {u.role === 'admin' && <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700">Admin</span>}
-                {!u.planning && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700">nur Verwaltung</span>}
-                {!u.active && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">inaktiv</span>}
+                {u.role === 'admin' && <span className="ml-2 rounded bg-indigo-50 dark:bg-indigo-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">Admin</span>}
+                {!u.planning && <span className="ml-2 rounded bg-amber-50 dark:bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">nur Verwaltung</span>}
+                {!u.active && <span className="ml-2 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">inaktiv</span>}
               </div>
-              <div className="truncate text-xs text-slate-500">
+              <div className="truncate text-xs text-slate-500 dark:text-slate-400">
                 {u.email}
                 {u.scim && ' · Entra (SCIM)'}
                 {u.has_sso && ' · SSO'}
@@ -111,7 +111,7 @@ function UsersTab({ me }: { me: Me }) {
                 {u.default_desk_id && deskLabels.get(u.default_desk_id) && ` · Stammplatz ${deskLabels.get(u.default_desk_id)!.room} · ${deskLabels.get(u.default_desk_id)!.desk}`}
               </div>
             </div>
-            <div className="hidden w-36 truncate text-sm text-slate-500 sm:block">{meta?.teams.find((t) => t.id === u.team_id)?.name ?? '—'}</div>
+            <div className="hidden w-36 truncate text-sm text-slate-500 dark:text-slate-400 sm:block">{meta?.teams.find((t) => t.id === u.team_id)?.name ?? '—'}</div>
             <Button variant="ghost" onClick={() => setEdit({ ...u })}>
               <Pencil size={15} />
             </Button>
@@ -137,7 +137,7 @@ function UsersTab({ me }: { me: Me }) {
           }
         >
           <div className="space-y-3">
-            {mut.error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{mut.error}</div>}
+            {mut.error && <div className="rounded-lg bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-sm text-rose-700 dark:text-rose-300">{mut.error}</div>}
             <Field label="Name">
               <input className={inputCls} value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             </Field>
@@ -163,7 +163,7 @@ function UsersTab({ me }: { me: Me }) {
               </Field>
             </div>
             {edit.scim && (
-              <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2 text-xs text-slate-600 dark:text-slate-300">
                 Dieser Benutzer wird von Entra ID verwaltet (SCIM): Name, E-Mail, Team (Abteilung), Rolle (App-Rolle) und Aktiv-Status werden beim
                 nächsten Abgleich wieder aus Entra übernommen.
               </div>
@@ -185,7 +185,7 @@ function UsersTab({ me }: { me: Me }) {
               <input type="checkbox" className="mt-0.5" disabled={edit.scim} checked={edit.planning ?? true} onChange={(e) => setEdit({ ...edit, planning: e.target.checked })} />
               <span>
                 In der Planung anzeigen
-                <span className="block text-xs text-slate-500">
+                <span className="block text-xs text-slate-500 dark:text-slate-400">
                   Aus = reines Verwaltungskonto (z. B. Notfall-Admin): erscheint nicht in der Wochenübersicht, auf dem Screen und in Erinnerungen.
                   {edit.scim && ' Bei Entra-Benutzern gesteuert über die App-Rollen.'}
                 </span>
@@ -223,7 +223,7 @@ function TeamsTab() {
         </Button>
       </form>
       {mut.error && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
-      <div className={`${card} divide-y divide-slate-100`}>
+      <div className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
         {meta?.teams.map((t) => (
           <div key={t.id} className="flex items-center gap-2 px-4 py-2">
             <span className="flex-1 text-sm font-medium">{t.name}</span>
@@ -241,7 +241,7 @@ function TeamsTab() {
             </Button>
           </div>
         ))}
-        {!meta?.teams.length && <div className="p-6 text-center text-sm text-slate-400">Noch keine Teams.</div>}
+        {!meta?.teams.length && <div className="p-6 text-center text-sm text-slate-400 dark:text-slate-500">Noch keine Teams.</div>}
       </div>
     </>
   );
@@ -285,7 +285,7 @@ function RoomsTab() {
             <div className="mb-3 flex items-center gap-2">
               <div className="flex-1">
                 <div className="font-semibold">{r.name}</div>
-                {r.location && <div className="text-xs text-slate-500">{r.location}</div>}
+                {r.location && <div className="text-xs text-slate-500 dark:text-slate-400">{r.location}</div>}
               </div>
               <Button
                 variant="ghost"
@@ -307,19 +307,19 @@ function RoomsTab() {
               {r.desks.map((d) => (
                 <span
                   key={d.id}
-                  className={`group inline-flex items-center gap-1 rounded-lg py-1 pl-2.5 pr-1 text-sm ring-1 ring-inset ${d.active ? 'bg-white ring-slate-200' : 'bg-slate-50 text-slate-400 ring-slate-100 line-through'}`}
+                  className={`group inline-flex items-center gap-1 rounded-lg py-1 pl-2.5 pr-1 text-sm ring-1 ring-inset ${d.active ? 'bg-white dark:bg-slate-900 ring-slate-200 dark:ring-slate-700' : 'bg-slate-50 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 ring-slate-100 dark:ring-slate-800 line-through'}`}
                 >
                   {d.name}
                   <button
                     title={d.active ? 'Deaktivieren' : 'Aktivieren'}
-                    className="rounded px-1 text-xs text-slate-400 hover:bg-slate-100"
+                    className="rounded px-1 text-xs text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                     onClick={() => mut.mutate({ path: `/api/admin/desks/${d.id}`, method: 'PATCH', body: { active: !d.active } })}
                   >
                     {d.active ? 'aus' : 'an'}
                   </button>
                   <button
                     title="Löschen"
-                    className="rounded p-0.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                    className="rounded p-0.5 text-slate-300 dark:text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600"
                     onClick={() => confirm(`Platz ${d.name} löschen?`) && mut.mutate({ path: `/api/admin/desks/${d.id}`, method: 'DELETE' })}
                   >
                     <Trash2 size={13} />
@@ -327,7 +327,7 @@ function RoomsTab() {
                 </span>
               ))}
               <button
-                className="rounded-lg px-2.5 py-1 text-sm text-indigo-600 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-50"
+                className="rounded-lg px-2.5 py-1 text-sm text-indigo-600 dark:text-indigo-400 ring-1 ring-inset ring-indigo-200 dark:ring-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-500/15"
                 onClick={() => {
                   const next = String(r.desks.length + 1).padStart(2, '0');
                   const n = prompt('Platzbezeichnung', next);
@@ -377,11 +377,11 @@ function HolidaysTab() {
     <>
       <div className={`${card} mb-4 flex flex-wrap items-end gap-2 p-4`}>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Jahr</span>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Jahr</span>
           <input className={`${inputCls} w-24`} type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} />
         </label>
         <label className="block flex-1">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Bundesland</span>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Bundesland</span>
           <Select
             value={state}
             onChange={(e) => {
@@ -414,17 +414,17 @@ function HolidaysTab() {
         </Button>
       </form>
       {mut.error && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
-      <div className={`${card} divide-y divide-slate-100`}>
+      <div className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
         {holidays?.map((h) => (
           <div key={h.day} className="flex items-center gap-3 px-4 py-2">
-            <span className="w-56 text-sm text-slate-500">{dayLong(h.day)}</span>
+            <span className="w-56 text-sm text-slate-500 dark:text-slate-400">{dayLong(h.day)}</span>
             <span className="flex-1 text-sm font-medium">{h.name}</span>
             <Button variant="danger" onClick={() => mut.mutate({ path: `/api/admin/holidays/${h.day}`, method: 'DELETE' })}>
               <Trash2 size={15} />
             </Button>
           </div>
         ))}
-        {holidays?.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Keine Feiertage für {year}.</div>}
+        {holidays?.length === 0 && <div className="p-6 text-center text-sm text-slate-400 dark:text-slate-500">Keine Feiertage für {year}.</div>}
       </div>
     </>
   );
@@ -457,16 +457,16 @@ function ApiKeysTab() {
 
   return (
     <>
-      <div className={`${card} mb-4 flex gap-3 p-4 text-sm text-slate-600`}>
-        <Monitor size={20} className="mt-0.5 shrink-0 text-indigo-600" />
+      <div className={`${card} mb-4 flex gap-3 p-4 text-sm text-slate-600 dark:text-slate-300`}>
+        <Monitor size={20} className="mt-0.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
         <div>
-          <div className="font-semibold text-slate-900">Office-Screen</div>
+          <div className="font-semibold text-slate-900 dark:text-slate-100">Office-Screen</div>
           Zeigt die heutige Büro-Belegung ohne Benutzer-Login. Auf dem Bildschirm{' '}
-          <a href="/screen" target="_blank" rel="noreferrer" className="font-medium text-indigo-600 hover:underline">
+          <a href="/screen" target="_blank" rel="noreferrer" className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
             {screenUrl}
           </a>{' '}
           öffnen und einmalig einen API-Key eingeben – er wird im Browser des Screens gespeichert. Ein gelöschter Key sperrt den Screen sofort;
-          mit <code className="rounded bg-slate-100 px-1">/screen?reset</code> lässt sich der gespeicherte Key am Screen zurücksetzen.
+          mit <code className="rounded bg-slate-100 dark:bg-slate-800 px-1">/screen?reset</code> lässt sich der gespeicherte Key am Screen zurücksetzen.
         </div>
       </div>
       <form
@@ -490,13 +490,13 @@ function ApiKeysTab() {
         </Button>
       </form>
       {mut.error && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
-      <div className={`${card} divide-y divide-slate-100`}>
+      <div className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
         {screenKeys.map((k) => (
           <div key={k.id} className="flex items-center gap-3 px-4 py-2.5">
-            <KeyRound size={16} className="shrink-0 text-slate-400" />
+            <KeyRound size={16} className="shrink-0 text-slate-400 dark:text-slate-500" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{k.name}</div>
-              <div className="truncate text-xs text-slate-500">
+              <div className="truncate text-xs text-slate-500 dark:text-slate-400">
                 <code>{k.prefix}…</code> · erstellt {dateTime(k.created_at)}
                 {k.created_by && ` von ${k.created_by}`} · {k.last_used_at ? `zuletzt benutzt ${dateTime(k.last_used_at)}` : 'noch nicht benutzt'}
               </div>
@@ -510,7 +510,7 @@ function ApiKeysTab() {
             </Button>
           </div>
         ))}
-        {keys && screenKeys.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine API-Keys.</div>}
+        {keys && screenKeys.length === 0 && <div className="p-6 text-center text-sm text-slate-400 dark:text-slate-500">Noch keine API-Keys.</div>}
       </div>
       {created && (
         <Modal
@@ -518,8 +518,8 @@ function ApiKeysTab() {
           onClose={() => setCreated(null)}
           footer={<Button onClick={() => setCreated(null)}>Fertig</Button>}
         >
-          <p className="mb-3 text-sm text-slate-600">
-            Der Key wird <b>nur jetzt</b> angezeigt. Am Screen unter <code className="rounded bg-slate-100 px-1">{screenUrl}</code> eingeben.
+          <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+            Der Key wird <b>nur jetzt</b> angezeigt. Am Screen unter <code className="rounded bg-slate-100 dark:bg-slate-800 px-1">{screenUrl}</code> eingeben.
           </p>
           <div className="flex gap-2">
             <input className={`${inputCls} font-mono`} readOnly value={created.key} onFocus={(e) => e.target.select()} />

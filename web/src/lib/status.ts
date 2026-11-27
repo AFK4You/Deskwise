@@ -39,15 +39,15 @@ export const STATUS: Record<Status, { label: string; cell: string; button: strin
   },
   holiday: {
     label: 'Feiertag',
-    cell: 'bg-white text-orange-600 ring-1 ring-inset ring-orange-200',
-    button: 'bg-white text-orange-600 ring-1 ring-inset ring-orange-300 hover:bg-orange-50',
+    cell: 'bg-white dark:bg-slate-900 text-orange-600 dark:text-orange-400 ring-1 ring-inset ring-orange-200 dark:ring-orange-800',
+    button: 'bg-white dark:bg-slate-900 text-orange-600 dark:text-orange-400 ring-1 ring-inset ring-orange-300 dark:ring-orange-700 hover:bg-orange-50 dark:hover:bg-orange-500/15',
     dot: 'bg-orange-200',
   },
   unknown: {
     label: 'Unbekannt',
-    cell: 'bg-slate-100 text-slate-400',
-    button: 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-    dot: 'bg-slate-300',
+    cell: 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500',
+    button: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700',
+    dot: 'bg-slate-300 dark:bg-slate-600',
   },
 };
 

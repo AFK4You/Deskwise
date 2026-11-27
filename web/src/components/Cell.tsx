@@ -38,11 +38,11 @@ export function Cell({
   const interactive = Boolean(onClick);
   const base = `group relative flex h-11 w-full overflow-hidden rounded-lg text-[13px] font-semibold transition ${
     interactive ? 'cursor-pointer hover:brightness-110 hover:shadow-md focus-visible:ring-2 focus-visible:ring-indigo-500 outline-none' : 'cursor-default'
-  } ${highlight ? 'ring-2 ring-indigo-400 ring-offset-1' : ''}`;
+  } ${highlight ? 'ring-2 ring-indigo-400 ring-offset-1 dark:ring-offset-slate-900' : ''}`;
 
   if (empty && holiday) {
     return (
-      <button type="button" disabled={!interactive} onClick={onClick} className={`${base} items-center justify-center bg-orange-50 text-orange-600`} title={holiday}>
+      <button type="button" disabled={!interactive} onClick={onClick} className={`${base} items-center justify-center bg-orange-50 dark:bg-orange-500/15 text-orange-600 dark:text-orange-400`} title={holiday}>
         <span className="truncate px-2">{holiday}</span>
       </button>
     );

@@ -33,7 +33,7 @@ function Section({ icon, title, children, right }: { icon: ReactNode; title: str
   return (
     <section className={`${card} p-5`}>
       <div className="mb-4 flex items-center gap-2">
-        <span className="text-indigo-600">{icon}</span>
+        <span className="text-indigo-600 dark:text-indigo-400">{icon}</span>
         <h2 className="flex-1 font-semibold">{title}</h2>
         {right}
       </div>
@@ -46,7 +46,7 @@ function CopyBox({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div>
-      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
       <div className="flex gap-2">
         <input className={`${inputCls} font-mono text-xs`} readOnly value={value} onFocus={(e) => e.target.select()} />
         <Button
@@ -70,7 +70,7 @@ function CopyBox({ label, value }: { label: string; value: string }) {
 }
 
 function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'warn' | 'error' | 'ok' }) {
-  const cls = { info: 'bg-slate-50 text-slate-600', warn: 'bg-amber-50 text-amber-900', error: 'bg-rose-50 text-rose-700', ok: 'bg-emerald-50 text-emerald-800' }[tone];
+  const cls = { info: 'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300', warn: 'bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200', error: 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300', ok: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' }[tone];
   return <div className={`rounded-lg px-3 py-2 text-sm ${cls}`}>{children}</div>;
 }
 
@@ -93,7 +93,7 @@ export function M365Tab() {
     }
   }, [info, form]);
 
-  if (!info || !form || !rem) return <div className={`${card} p-10 text-center text-sm text-slate-400`}>Lade…</div>;
+  if (!info || !form || !rem) return <div className={`${card} p-10 text-center text-sm text-slate-400 dark:text-slate-500`}>Lade…</div>;
 
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
   const run = async (label: string, fn: () => Promise<string | void>) => {
@@ -137,8 +137,8 @@ export function M365Tab() {
       {msg && <Note tone={msg.tone}>{msg.text}</Note>}
 
       <Section icon={<Plug size={18} />} title="App-Registrierung in Entra ID">
-        <p className="text-sm text-slate-500">
-          Eine App-Registrierung für Anmeldung (SSO) und Mailversand. Anleitung: <code className="rounded bg-slate-100 px-1">docs/entra.md</code> im Repository.
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Eine App-Registrierung für Anmeldung (SSO) und Mailversand. Anleitung: <code className="rounded bg-slate-100 dark:bg-slate-800 px-1">docs/entra.md</code> im Repository.
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Verzeichnis-ID (Tenant)">
@@ -158,12 +158,12 @@ export function M365Tab() {
             placeholder={form.clientSecretSet ? '•••••••• gespeichert – leer lassen zum Beibehalten' : 'Wert des Clientschlüssels'}
           />
         </Field>
-        <span className="block text-xs text-slate-500">Wird verschlüsselt in der Datenbank gespeichert und nie wieder angezeigt.</span>
+        <span className="block text-xs text-slate-500 dark:text-slate-400">Wird verschlüsselt in der Datenbank gespeichert und nie wieder angezeigt.</span>
         {checks && (
-          <ul className="space-y-1.5 rounded-lg bg-slate-50 p-3 text-sm">
+          <ul className="space-y-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 p-3 text-sm">
             {checks.map((c) => (
               <li key={c.name} className="flex gap-2">
-                {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-rose-600" />}
+                {c.ok ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" /> : <XCircle size={16} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />}
                 <span>
                   <b>{c.name}:</b> {c.detail}
                 </span>
@@ -203,14 +203,14 @@ export function M365Tab() {
       </Section>
 
       <Section icon={<Users size={18} />} title="Benutzer-Provisioning (SCIM)">
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
           Entra legt Benutzer automatisch an, aktualisiert Name und Team (Feld <b>Abteilung</b>) und deaktiviert sie, wenn sie die Zuweisung verlieren. Einrichtung in der
           Unternehmensanwendung unter <b>Bereitstellung → Automatisch</b>.
         </p>
         <CopyBox label="Mandanten-URL" value={info.scimUrl} />
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Geheimes Token</span>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Geheimes Token</span>
             <Button
               variant="outline"
               disabled={Boolean(busy)}
@@ -224,12 +224,12 @@ export function M365Tab() {
               <Plus size={14} /> Token erzeugen
             </Button>
           </div>
-          <div className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg ring-1 ring-slate-200 dark:ring-slate-700">
             {scimKeys.map((k) => (
               <div key={k.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                <KeyRound size={14} className="text-slate-400" />
+                <KeyRound size={14} className="text-slate-400 dark:text-slate-500" />
                 <code className="text-xs">{k.prefix}…</code>
-                <span className="flex-1 truncate text-xs text-slate-500">
+                <span className="flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
                   erstellt {dateTime(k.created_at)} · {k.last_used_at ? `zuletzt von Entra benutzt ${dateTime(k.last_used_at)}` : 'noch nicht benutzt'}
                 </span>
                 <Button
@@ -246,7 +246,7 @@ export function M365Tab() {
                 </Button>
               </div>
             ))}
-            {!scimKeys.length && <div className="px-3 py-2 text-sm text-slate-400">Noch kein Token.</div>}
+            {!scimKeys.length && <div className="px-3 py-2 text-sm text-slate-400 dark:text-slate-500">Noch kein Token.</div>}
           </div>
         </div>
         <Note tone="warn">
@@ -277,7 +277,7 @@ export function M365Tab() {
         </div>
       </Section>
 
-      <div className="sticky bottom-3 z-10 flex flex-wrap justify-end gap-2 rounded-xl bg-white/90 p-2 shadow ring-1 ring-slate-200 backdrop-blur">
+      <div className="sticky bottom-3 z-10 flex flex-wrap justify-end gap-2 rounded-xl bg-white/90 dark:bg-slate-900/90 p-2 shadow ring-1 ring-slate-200 dark:ring-slate-700 backdrop-blur">
         <Button
           variant="outline"
           disabled={Boolean(busy)}
@@ -297,7 +297,7 @@ export function M365Tab() {
       </div>
 
       <Section icon={<BellRing size={18} />} title="Wochen-Erinnerung per Mail" right={<Toggle checked={rem.enabled} onChange={(v) => setRem({ ...rem, enabled: v })} label="aktiv" />}>
-        <p className="text-sm text-slate-500">Geht an alle, die in der Woche noch Tage ohne Eintrag haben (nur Adressen der erlaubten Domains).</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Geht an alle, die in der Woche noch Tage ohne Eintrag haben (nur Adressen der erlaubten Domains).</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Wochentag">
             <Select value={rem.weekday} onChange={(e) => setRem({ ...rem, weekday: Number(e.target.value) })}>
@@ -318,7 +318,7 @@ export function M365Tab() {
             </Select>
           </Field>
         </div>
-        {rem.lastSentWeek && <p className="text-xs text-slate-500">Zuletzt verschickt für die Woche ab {dmy(rem.lastSentWeek)}.</p>}
+        {rem.lastSentWeek && <p className="text-xs text-slate-500 dark:text-slate-400">Zuletzt verschickt für die Woche ab {dmy(rem.lastSentWeek)}.</p>}
         {!form.mailEnabled && rem.enabled && <Note tone="warn">Der Mailversand oben ist ausgeschaltet – die Erinnerung wird erst verschickt, wenn er aktiv ist.</Note>}
         <div className="flex flex-wrap gap-2">
           <Button disabled={Boolean(busy)} onClick={() => run('rem', async () => (await saveReminder(), 'Erinnerung gespeichert.'))}>
@@ -342,7 +342,7 @@ export function M365Tab() {
 
       {newToken && (
         <Modal title="SCIM-Token" onClose={() => setNewToken(null)} footer={<Button onClick={() => setNewToken(null)}>Fertig</Button>}>
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
             Das Token wird <b>nur jetzt</b> angezeigt. In Entra unter Bereitstellung → Administratoranmeldeinformationen als <b>Geheimes Token</b> eintragen.
           </p>
           <CopyBox label="Geheimes Token" value={newToken} />
