@@ -230,7 +230,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
             ok: roles.includes('Mail.Send'),
             detail: roles.includes('Mail.Send')
               ? 'Anwendungsberechtigung vorhanden'
-              : `Fehlt (Token-Rollen: ${roles.join(', ') || 'keine'}) – API-Berechtigung Microsoft Graph → Anwendung → Mail.Send hinzufügen und Administratorzustimmung erteilen`,
+              : `Nicht im Token (Rollen: ${roles.join(', ') || 'keine'}). Wenn ihr den Versand per Exchange „RBAC für Anwendungen“ auf ein Postfach beschränkt, ist das normal – dann mit der Test-Mail prüfen. Sonst: Microsoft Graph → Anwendungsberechtigung Mail.Send hinzufügen und Administratorzustimmung erteilen.`,
           });
         } catch (err) {
           checks.push({ name: 'Client-Secret', ok: false, detail: (err as Error).message });

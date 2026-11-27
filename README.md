@@ -17,7 +17,9 @@ Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) �
 - Filter nach Team, Suche, Sortierung (alphabetisch, nach Team, Büro-Tage zuerst), Zähler „x im Büro · y frei“ je Tag
 - **Live-Updates**: Änderungen anderer erscheinen sofort ohne Neuladen (Server-Sent Events)
 - **Verwaltung**: Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick), API-Keys
-- Anmeldung per **Microsoft Entra ID (SSO)** und/oder lokalem Passwort
+- Anmeldung per **Microsoft Entra ID (SSO)**, lokale Passwörter (bei aktivem SSO nur noch als Notzugang für Admins)
+- **Benutzer-Provisioning per SCIM** aus Entra ID (anlegen, Team aus der Abteilung, deaktivieren)
+- **E-Mails über Microsoft 365** (Graph, kein SMTP): Wochen-Erinnerung an fehlende Einträge, Hinweis bei Platzkonflikten in Serien
 - Responsive, funktioniert auf dem Handy
 
 ## Warum schnell?
@@ -60,6 +62,7 @@ Tests & Typprüfung: `npm test`, `npm run typecheck`.
 
 - **Intern auf Proxmox (HTTPS mit eigenem Zertifikat):** [deploy/proxmox/README.md](deploy/proxmox/README.md)
 - **Produktiv in Azure (öffentlich, SSO, ohne VPN):** [docs/azure.md](docs/azure.md)
+- **Entra ID / Microsoft 365 anbinden (SSO, SCIM, Mail):** [docs/entra.md](docs/entra.md)
 
 Deskly wird im Produktivbetrieb **nur über HTTPS** ausgeliefert (Reverse Proxy wie Caddy oder Azure-Ingress). Ein Aufruf über reines HTTP zeigt eine Fehlerseite mit Link auf die HTTPS-Adresse; nur `/api/health` bleibt für Healthchecks per HTTP erreichbar.
 
