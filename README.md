@@ -1,0 +1,66 @@
+# Deskly
+
+Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) – als Ersatz für presenc.io.
+
+![Wochenansicht: wer ist wann im Büro, Homeoffice oder Urlaub](docs/screenshot-week.png)
+
+## Funktionen
+
+- **Wochenübersicht** aller Mitarbeitenden (Mo–Fr) mit KW-Navigation (auch per ← / → Taste), eigene Zeile immer oben
+- Status: **Büro** (mit oder ohne festen Platz), Homeoffice, Urlaub, Außer Haus, Abwesend, Schule, Feiertag, Unbekannt
+- **Halbe Tage**: Vormittag/Nachmittag getrennt buchbar (ersetzt „Homeoffice » Büro“ usw.)
+- **Platzwahl mit Live-Belegung**: belegte Plätze sind gesperrt, die Datenbank verhindert Doppelbuchungen garantiert
+- **Mehrere Tage auf einmal** setzen und **wöchentlich wiederholen** (Serien), Übersicht unter „Serien“
+- **Raumansicht**: welcher Platz ist wann frei, direkt aus der Ansicht buchen
+- Filter nach Team, Suche, Sortierung (alphabetisch, nach Team, Büro-Tage zuerst), Zähler „x im Büro · y frei“ je Tag
+- **Live-Updates**: Änderungen anderer erscheinen sofort ohne Neuladen (Server-Sent Events)
+- **Verwaltung**: Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick)
+- Anmeldung per **Microsoft Entra ID (SSO)** und/oder lokalem Passwort
+- Responsive, funktioniert auf dem Handy
+
+## Warum schnell?
+
+- Eine einzige API-Anfrage pro Woche (alle Personen + Buchungen), danach ist alles lokal gecacht
+- Optimistische Updates: Klick → Anzeige sofort aktualisiert, Server bestätigt im Hintergrund
+- ~110 KB JavaScript (gzip), statische Assets mit Langzeit-Cache, gzip/brotli-Kompression
+- PostgreSQL mit passenden Indizes, Node.js/Fastify
+
+## Technik
+
+| Teil | Stack |
+|---|---|
+| Backend | Node.js 22, Fastify 5, TypeScript, PostgreSQL 16 (`postgres.js`), Zod |
+| Frontend | React 19, Vite, TanStack Query, Tailwind CSS |
+| Auth | OIDC (Entra ID) via `openid-client`, Sessions in PostgreSQL, scrypt-Passwörter |
+| Betrieb | Ein Docker-Image, Docker Compose (Proxmox), Azure Container Apps |
+
+## Lokale Entwicklung
+
+Voraussetzungen: Node.js 22, eine PostgreSQL-Datenbank (z. B. `docker run -d -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=deskly postgres:16-alpine`).
+
+```bash
+npm install
+```
+
+```bash
+SEED_DEMO=true ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD=admin1234 npm run dev:server
+```
+
+```bash
+npm run dev:web
+```
+
+Dann http://localhost:5173 öffnen (Login `admin@example.com` / `admin1234`, Demo-Benutzer haben das Passwort `demo1234`).
+
+Tests & Typprüfung: `npm test`, `npm run typecheck`.
+
+## Deployment
+
+- **Test auf Proxmox:** [deploy/proxmox/README.md](deploy/proxmox/README.md)
+- **Produktiv in Azure (öffentlich, SSO, ohne VPN):** [docs/azure.md](docs/azure.md)
+
+Konfiguration über Umgebungsvariablen, siehe [.env.example](.env.example).
+
+## Datenmodell
+
+`bookings` hat eine Zeile pro Person, Tag und Halbtag (`am`/`pm`). Ein eindeutiger Index auf `(desk_id, day, slot)` macht Doppelbuchungen eines Platzes unmöglich. Serien (`recurring_rules`) werden ~6 Monate im Voraus als Buchungen angelegt (täglich fortgeschrieben). Explizite Einträge haben immer Vorrang, Feiertage werden übersprungen.

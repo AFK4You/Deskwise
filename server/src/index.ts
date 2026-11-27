@@ -88,7 +88,7 @@ if (existsSync(staticDir)) {
     },
   });
   app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/') || req.method !== 'GET') return reply.code(404).send({ error: 'Nicht gefunden' });
+    if (req.url.startsWith('/api/') || req.url.startsWith('/assets/') || req.method !== 'GET') return reply.code(404).send({ error: 'Nicht gefunden' });
     return reply.header('cache-control', 'no-cache').sendFile('index.html');
   });
 }
