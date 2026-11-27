@@ -12,6 +12,7 @@ import { sql } from './db.js';
 import { migrate } from './migrate.js';
 import { cleanupSessions, userFromRequest, type SessionUser } from './auth.js';
 import { registerOidcRoutes } from './oidc.js';
+import { registerHttpsGuard } from './https.js';
 import { registerApiRoutes } from './routes/api.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { initEvents } from './events.js';
@@ -46,6 +47,7 @@ await app.register(helmet, {
 await app.register(compress, { global: true, threshold: 1024 });
 await app.register(cookie, { secret: config.sessionSecret });
 await app.register(rateLimit, { global: false });
+registerHttpsGuard(app);
 
 app.decorateRequest('user', null);
 app.addHook('onRequest', async (req, reply) => {
