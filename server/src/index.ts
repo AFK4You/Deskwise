@@ -55,16 +55,19 @@ registerHttpsGuard(app);
 
 app.decorateRequest('user', null);
 app.addHook('onRequest', async (req, reply) => {
-  const path = req.url.split('?')[0];
-  if (!path.startsWith('/api/')) return;
-  if (PUBLIC_API.some((p) => path === p || (p.endsWith('/') && path.startsWith(p)))) return;
-  const user = await userFromRequest(req);
-  if (!user) return reply.code(401).send({ error: 'Nicht angemeldet' });
-  req.user = user;
-  // CSRF protection: browsers cannot send custom headers cross-site without CORS.
+  // Decide by the route the router matched, never by the raw URL: the router decodes the path,
+  // so e.g. "/%61pi/week" reaches the "/api/week" route while the raw URL does not start with "/api/".
+  const route = req.routeOptions.url;
+  if (!route?.startsWith('/api/')) return; // static files, SPA fallback, SCIM (own bearer auth)
+  // CSRF protection for every state-changing API call (also login/logout): browsers cannot send
+  // custom headers cross-site without a CORS preflight, which Deskwise never allows.
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-deskwise'] !== '1') {
     return reply.code(403).send({ error: 'Ungültige Anfrage' });
   }
+  if (PUBLIC_API.some((p) => route === p || (p.endsWith('/') && route.startsWith(p)))) return;
+  const user = await userFromRequest(req);
+  if (!user) return reply.code(401).send({ error: 'Nicht angemeldet' });
+  req.user = user;
 });
 
 app.setErrorHandler((err, req, reply) => {
@@ -96,7 +99,15 @@ if (existsSync(staticDir)) {
     },
   });
   app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/') || req.url.startsWith('/assets/') || req.method !== 'GET') return reply.code(404).send({ error: 'Nicht gefunden' });
+    let path = req.url.split('?')[0].toLowerCase();
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      return reply.code(400).send({ error: 'Ungültige Adresse' });
+    }
+    if (path.startsWith('/api/') || path.startsWith('/scim/') || path.startsWith('/assets/') || req.method !== 'GET') {
+      return reply.code(404).send({ error: 'Nicht gefunden' });
+    }
     return reply.header('cache-control', 'no-cache').sendFile('index.html');
   });
 }
