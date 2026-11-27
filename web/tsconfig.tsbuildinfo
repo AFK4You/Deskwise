@@ -1,1 +1,0 @@
-{"root":["./src/main.tsx","./src/components/BookingDialog.tsx","./src/components/Cell.tsx","./src/components/Layout.tsx","./src/components/ui.tsx","./src/lib/api.ts","./src/lib/dates.ts","./src/lib/queries.ts","./src/lib/status.ts","./src/pages/AdminPage.tsx","./src/pages/LoginPage.tsx","./src/pages/RulesPage.tsx","./src/pages/WeekPage.tsx"],"version":"5.9.3"}
