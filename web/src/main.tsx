@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { WeekPage } from './pages/WeekPage';
 import { RulesPage } from './pages/RulesPage';
 import { AdminPage } from './pages/AdminPage';
+import { ScreenPage } from './pages/ScreenPage';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: true, retry: 1 } },
@@ -35,11 +36,14 @@ function App() {
   );
 }
 
+// The office screen has no user session: render it standalone, before any login logic.
+const isScreen = window.location.pathname === '/screen' || window.location.pathname.startsWith('/screen/');
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        {isScreen ? <ScreenPage /> : <App />}
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -15,6 +15,7 @@ import { registerOidcRoutes } from './oidc.js';
 import { registerHttpsGuard } from './https.js';
 import { registerApiRoutes } from './routes/api.js';
 import { registerAdminRoutes } from './routes/admin.js';
+import { registerScreenRoutes } from './routes/screen.js';
 import { initEvents } from './events.js';
 import { startRecurringJob } from './recurring.js';
 import { ensureAdmin, seedDemo } from './seed.js';
@@ -25,7 +26,8 @@ declare module 'fastify' {
   }
 }
 
-const PUBLIC_API = ['/api/health', '/api/config', '/api/auth/'];
+// Routes without a user session. /api/screen/ authenticates with an API key instead.
+const PUBLIC_API = ['/api/health', '/api/config', '/api/auth/', '/api/screen/'];
 
 const app = Fastify({
   logger: { level: config.logLevel },
@@ -75,6 +77,7 @@ app.setErrorHandler((err, req, reply) => {
 registerApiRoutes(app);
 registerOidcRoutes(app);
 registerAdminRoutes(app);
+registerScreenRoutes(app);
 
 // Serve the built web app (single container deployment)
 const staticDir = config.staticDir ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));

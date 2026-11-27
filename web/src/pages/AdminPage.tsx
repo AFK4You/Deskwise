@@ -484,7 +484,7 @@ function ApiKeysTab() {
         }}
       >
         <input className={inputCls} placeholder="Name, z. B. Screen Empfang" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Button type="submit" disabled={mut.isPending}>
+        <Button type="submit" disabled={mut.isPending} className="shrink-0 whitespace-nowrap">
           <Plus size={16} /> API-Key
         </Button>
       </form>

@@ -12,9 +12,11 @@ Schnelle, moderne Arbeitsplatz- und Anwesenheitsplanung (Shared Desk Booking) �
 - **Platzwahl mit Live-Belegung**: belegte Plätze sind gesperrt, die Datenbank verhindert Doppelbuchungen garantiert
 - **Mehrere Tage auf einmal** setzen und **wöchentlich wiederholen** (Serien), Übersicht unter „Serien“
 - **Raumansicht**: welcher Platz ist wann frei, direkt aus der Ansicht buchen
+- **Stammplatz** im Profil: wird beim Buchen von „Büro“ vorausgewählt, wenn er frei ist (sonst Hinweis, wer ihn belegt)
+- **Office-Screen** (`/screen`): Vollbild-Tagesansicht „Heute im Büro“ nach Raum und Platz für einen Bildschirm im Büro – ohne Benutzer-Login, per API-Key aus der Verwaltung
 - Filter nach Team, Suche, Sortierung (alphabetisch, nach Team, Büro-Tage zuerst), Zähler „x im Büro · y frei“ je Tag
 - **Live-Updates**: Änderungen anderer erscheinen sofort ohne Neuladen (Server-Sent Events)
-- **Verwaltung**: Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick)
+- **Verwaltung**: Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick), API-Keys
 - Anmeldung per **Microsoft Entra ID (SSO)** und/oder lokalem Passwort
 - Responsive, funktioniert auf dem Handy
 
