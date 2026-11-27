@@ -69,7 +69,7 @@ export function WeekPage({ me }: { me: Me }) {
   const rows = useMemo(() => {
     if (!week) return [];
     let users = week.users;
-    if (onlyMe) users = users.filter((u) => u.id === me.id);
+    if (onlyMe && me.planning) users = users.filter((u) => u.id === me.id);
     else {
       if (teamId) users = users.filter((u) => u.team_id === teamId);
       if (q.trim()) {
@@ -138,7 +138,7 @@ export function WeekPage({ me }: { me: Me }) {
           </Button>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Toggle checked={onlyMe} onChange={setOnlyMe} label="Nur mich" />
+          {me.planning && <Toggle checked={onlyMe} onChange={setOnlyMe} label="Nur mich" />}
           <Toggle checked={roomView} onChange={setRoomView} label="Raumansicht" />
         </div>
       </div>
@@ -294,7 +294,11 @@ function RoomView({ week, me, onBook }: { week: Week; me: Me; onBook: (t: Dialog
                       const mine = am?.user_id === me.id || pm?.user_id === me.id;
                       return (
                         <td key={d} className={`border-b border-slate-100 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40' : ''}`}>
-                          {free ? (
+                          {free && !me.planning ? (
+                            <div className="flex h-11 w-full items-center justify-center rounded-lg border border-dashed border-emerald-300 bg-emerald-50/50 text-[13px] font-medium text-emerald-700">
+                              frei
+                            </div>
+                          ) : free ? (
                             <button
                               type="button"
                               onClick={() =>

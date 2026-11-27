@@ -53,7 +53,7 @@ export function reminderTargetWeek(week: 'next' | 'current', day = today()) {
 export async function reminderRecipients(monday: string) {
   const friday = addDays(monday, 4);
   const [users, bookings, holidays] = await Promise.all([
-    sql<{ id: number; name: string; email: string }[]>`select id, name, email from users where active order by name`,
+    sql<{ id: number; name: string; email: string }[]>`select id, name, email from users where active and planning order by name`,
     sql<{ user_id: number; day: string; slot: string; status: string }[]>`
       select user_id, day, slot, status from bookings where day between ${monday} and ${friday}`,
     sql<{ day: string }[]>`select day from holidays where day between ${monday} and ${friday}`,
@@ -117,7 +117,7 @@ async function runConflictMails(log: (msg: string) => void) {
     select b.user_id, u.name, u.email, b.day, b.slot, ro.name as room, d.name as desk, r.weekday
     from bookings b
     join recurring_rules r on r.id = b.rule_id
-    join users u on u.id = b.user_id and u.active
+    join users u on u.id = b.user_id and u.active and u.planning
     join desks d on d.id = (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end)
     join rooms ro on ro.id = d.room_id
     where b.day >= ${today()} and b.status = 'office' and b.desk_id is null and not b.conflict_notified

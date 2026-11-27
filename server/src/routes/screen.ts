@@ -23,7 +23,7 @@ export function registerScreenRoutes(app: FastifyInstance) {
         sql<{ user_id: number; name: string; slot: 'am' | 'pm'; desk_id: number | null; desk: string | null; room: string | null }[]>`
           select b.user_id, u.name, b.slot, b.desk_id, d.name as desk, r.name as room
           from bookings b
-          join users u on u.id = b.user_id and u.active
+          join users u on u.id = b.user_id and u.active and u.planning
           left join desks d on d.id = b.desk_id
           left join rooms r on r.id = d.room_id
           where b.day = ${day} and b.status = 'office'`,

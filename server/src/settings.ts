@@ -14,6 +14,7 @@ export type M365Settings = {
   ssoLabel: string;
   allowedDomains: string[];
   adminRole: string; // value of the Entra app role that grants admin rights
+  userRole: string; // value of the Entra app role for people who appear in the planning
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
@@ -36,6 +37,7 @@ const DEFAULTS = {
     ssoLabel: 'Mit Microsoft anmelden',
     allowedDomains: [],
     adminRole: 'Admin',
+    userRole: 'User',
     mailEnabled: false,
     mailFrom: '',
     conflictMails: true,
@@ -108,6 +110,7 @@ export async function ssoConfig() {
       label: m.ssoLabel || 'Mit Microsoft anmelden',
       allowedDomains: m.allowedDomains,
       adminRole: m.adminRole || 'Admin',
+      userRole: m.userRole || 'User',
     };
   }
   if (config.oidc.issuer && config.oidc.clientId) return { ...config.oidc, issuer: config.oidc.issuer, clientId: config.oidc.clientId };
@@ -115,11 +118,18 @@ export async function ssoConfig() {
 }
 
 /**
- * Role from Entra app role assignments: admin if the configured admin role is among them.
- * undefined when Entra sent no role information (then the role is left unchanged).
+ * Access from Entra app role assignments:
+ *  - role: admin if the admin role is among them, otherwise user
+ *  - planning: false only for pure admins (admin role without user role)
+ * undefined when Entra sent no role information (then nothing is changed).
  */
-export function roleFromEntra(roles: string[] | null | undefined, adminRole: string): 'admin' | 'user' | undefined {
+export function accessFromEntra(
+  roles: string[] | null | undefined,
+  adminRole: string,
+  userRole: string,
+): { role: 'admin' | 'user'; planning: boolean } | undefined {
   if (!Array.isArray(roles)) return undefined;
-  const admin = adminRole.trim().toLowerCase();
-  return roles.some((r) => r.trim().toLowerCase() === admin) ? 'admin' : 'user';
+  const has = (want: string) => roles.some((r) => r.trim().toLowerCase() === want.trim().toLowerCase());
+  const admin = has(adminRole);
+  return { role: admin ? 'admin' : 'user', planning: !(admin && !has(userRole)) };
 }

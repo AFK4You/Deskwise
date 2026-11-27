@@ -28,7 +28,7 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export type Status = 'office' | 'home' | 'vacation' | 'out' | 'absent' | 'holiday' | 'school' | 'unknown';
 export type Slot = 'am' | 'pm';
 
-export type Me = { id: number; email: string; name: string; role: 'user' | 'admin'; team_id: number | null; default_desk_id: number | null };
+export type Me = { id: number; email: string; name: string; role: 'user' | 'admin'; team_id: number | null; default_desk_id: number | null; planning: boolean };
 export type Team = { id: number; name: string };
 export type Desk = { id: number; room_id: number; name: string; active: boolean };
 export type Room = { id: number; name: string; location: string | null; sort: number; desks: Desk[] };

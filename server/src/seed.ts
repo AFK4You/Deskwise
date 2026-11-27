@@ -12,8 +12,9 @@ export async function ensureAdmin(log: (msg: string) => void) {
   if (!config.adminEmail || !config.adminPassword) return;
   const [existing] = await sql`select id from users where role = 'admin' or email = ${config.adminEmail} limit 1`;
   if (existing) return;
-  await sql`insert into users (email, name, role, password_hash)
-            values (${config.adminEmail}, 'Administrator', 'admin', ${await hashPassword(config.adminPassword)})`;
+  // Emergency access: a pure admin account that does not appear in the planning
+  await sql`insert into users (email, name, role, planning, password_hash)
+            values (${config.adminEmail}, 'Administrator', 'admin', false, ${await hashPassword(config.adminPassword)})`;
   log(`admin user created: ${config.adminEmail}`);
 }
 

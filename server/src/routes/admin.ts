@@ -37,7 +37,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
     // ---------- Users
     admin.get('/api/admin/users', async () =>
-      sql`select id, email, name, team_id, default_desk_id, role, active, (password_hash is not null) as has_password,
+      sql`select id, email, name, team_id, default_desk_id, role, planning, active, (password_hash is not null) as has_password,
                  (oidc_sub is not null) as has_sso, (external_id is not null) as scim
           from users order by active desc, name`,
     );
@@ -50,14 +50,15 @@ export function registerAdminRoutes(app: FastifyInstance) {
       role: z.enum(['user', 'admin']).default('user'),
       password: z.string().min(8).max(200).optional(),
       active: z.boolean().optional(),
+      planning: z.boolean().optional(),
     });
 
     admin.post('/api/admin/users', async (req, reply) => {
       const b = userBody.parse(req.body);
       if (b.defaultDeskId && !(await isActiveDesk(b.defaultDeskId))) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
       const hash = b.password ? await hashPassword(b.password) : null;
-      const [u] = await sql`insert into users (email, name, team_id, default_desk_id, role, password_hash)
-                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.defaultDeskId ?? null}, ${b.role}, ${hash}) returning id`;
+      const [u] = await sql`insert into users (email, name, team_id, default_desk_id, role, planning, password_hash)
+                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.defaultDeskId ?? null}, ${b.role}, ${b.planning ?? true}, ${hash}) returning id`;
       return u;
     });
 
@@ -74,6 +75,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.teamId !== undefined) patch.team_id = b.teamId;
       if (b.defaultDeskId !== undefined) patch.default_desk_id = b.defaultDeskId;
       if (b.role !== undefined) patch.role = b.role;
+      if (b.planning !== undefined) patch.planning = b.planning;
       if (b.active === true) patch.active = true;
       if (b.password) patch.password_hash = await hashPassword(b.password);
       if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${userId}`;
@@ -181,6 +183,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
           ssoLabel: z.string().trim().max(100).optional(),
           allowedDomains: domainList.optional(),
           adminRole: z.string().trim().min(1).max(100).optional(),
+          userRole: z.string().trim().min(1).max(100).optional(),
           mailEnabled: z.boolean().optional(),
           mailFrom: z.string().trim().toLowerCase().max(200).optional(),
           conflictMails: z.boolean().optional(),
@@ -213,7 +216,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       }
       try {
         const sso = await ssoConfig();
-        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminRole: '' });
+        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminRole: '', userRole: '' });
         checks.push({ name: 'Anmeldung (OIDC)', ok: true, detail: `Tenant gefunden${sso ? ', SSO ist aktiv' : ', SSO ist noch ausgeschaltet'} · Redirect-URI ${r.redirectUri}` });
       } catch (err) {
         checks.push({ name: 'Anmeldung (OIDC)', ok: false, detail: `Tenant nicht gefunden: ${(err as Error).message}` });

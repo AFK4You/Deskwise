@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { config } from './config.js';
 import { sql } from './db.js';
 import { createSession } from './auth.js';
-import { roleFromEntra, ssoConfig } from './settings.js';
+import { accessFromEntra, ssoConfig } from './settings.js';
 
 const STATE_COOKIE = 'deskwise_oidc';
 const redirectUri = `${config.publicUrl}/api/auth/oidc/callback`;
@@ -128,11 +128,12 @@ export function registerOidcRoutes(app: FastifyInstance) {
 
     // App roles from the token ("roles" claim) keep the admin right in sync with Entra
     const roles = Array.isArray(claims.roles) ? (claims.roles as unknown[]).map(String) : undefined;
-    const role = roleFromEntra(roles, sso.adminRole);
+    const access = accessFromEntra(roles, sso.adminRole, sso.userRole);
     await sql`
       update users set oidc_sub = ${sub}, upn = coalesce(upn, ${upn || null}),
         entra_roles = ${roles ? sql.array(roles) : sql`entra_roles`},
-        role = coalesce(${role ?? null}, role)
+        role = coalesce(${access?.role ?? null}, role),
+        planning = coalesce(${access?.planning ?? null}, planning)
       where id = ${user.id}`;
     await createSession(reply, user.id);
     return reply.redirect('/');

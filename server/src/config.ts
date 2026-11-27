@@ -33,6 +33,7 @@ export const config = {
     label: env.OIDC_LABEL ?? 'Mit Microsoft anmelden',
     allowedDomains: list(env.OIDC_ALLOWED_DOMAINS),
     adminRole: env.OIDC_ADMIN_ROLE ?? 'Admin',
+    userRole: env.OIDC_USER_ROLE ?? 'User',
   },
   adminEmail: env.ADMIN_EMAIL?.toLowerCase(),
   adminPassword: env.ADMIN_PASSWORD,

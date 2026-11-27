@@ -56,6 +56,12 @@ export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) 
           </div>
           <span className="mt-1 block text-xs text-slate-500">Das Team legt die Verwaltung fest.</span>
         </div>
+        {!me.planning && (
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            Dies ist ein reines Verwaltungskonto: Es erscheint nicht in der Wochenübersicht und auf dem Office-Screen.
+          </div>
+        )}
+        {me.planning && (
         <label className="block">
           <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500">
             <Armchair size={14} /> Stammplatz
@@ -65,6 +71,7 @@ export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) 
             Wird beim Buchen von „Büro“ automatisch vorausgewählt, wenn er frei ist. Andere können den Platz trotzdem buchen.
           </span>
         </label>
+        )}
       </div>
     </Modal>
   );

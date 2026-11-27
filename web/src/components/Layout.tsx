@@ -42,10 +42,12 @@ export function Layout({ me }: { me: Me }) {
               <CalendarDays size={16} />
               <span className="hidden sm:inline">Woche</span>
             </NavLink>
-            <NavLink to="/serien" className={link}>
-              <Repeat size={16} />
-              <span className="hidden sm:inline">Serien</span>
-            </NavLink>
+            {me.planning && (
+              <NavLink to="/serien" className={link}>
+                <Repeat size={16} />
+                <span className="hidden sm:inline">Serien</span>
+              </NavLink>
+            )}
             {me.role === 'admin' && (
               <NavLink to="/admin" className={link}>
                 <Settings size={16} />

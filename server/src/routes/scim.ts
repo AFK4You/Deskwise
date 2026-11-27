@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, isUniqueViolation } from '../db.js';
 import { config } from '../config.js';
 import { verifyApiKey } from '../apikeys.js';
-import { getSettings, roleFromEntra } from '../settings.js';
+import { accessFromEntra, getSettings } from '../settings.js';
 import { deactivateUser } from '../users.js';
 import { publish } from '../events.js';
 
@@ -219,12 +219,12 @@ async function createUser(f: Fields): Promise<Row> {
 
   const m = await getSettings('m365');
   const roles = applyRoleOps(null, f.roleOps);
-  const role = roleFromEntra(roles, m.adminRole) ?? 'user';
+  const access = accessFromEntra(roles, m.adminRole, m.userRole) ?? { role: 'user', planning: true };
   try {
     const [u] = await sql<{ id: number }[]>`
-      insert into users (email, name, upn, external_id, team_id, role, entra_roles, active)
+      insert into users (email, name, upn, external_id, team_id, role, planning, entra_roles, active)
       values (${email}, ${displayName(f, email)}, ${upn}, ${f.externalId ?? null}, ${(await teamId(f.department)) ?? null},
-              ${role}, ${roles ? sql.array(roles) : null}, ${f.active ?? true})
+              ${access.role}, ${access.planning}, ${roles ? sql.array(roles) : null}, ${f.active ?? true})
       returning id`;
     return load(u.id);
   } catch (err) {
@@ -263,7 +263,10 @@ async function updateUser(id: number, f: Fields) {
   if (f.roleOps?.length) {
     const roles = applyRoleOps(cur.entra_roles, f.roleOps)!;
     patch.entra_roles = sql.array(roles);
-    patch.role = roleFromEntra(roles, (await getSettings('m365')).adminRole);
+    const m = await getSettings('m365');
+    const access = accessFromEntra(roles, m.adminRole, m.userRole)!;
+    patch.role = access.role;
+    patch.planning = access.planning;
   }
   try {
     if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${id}`;

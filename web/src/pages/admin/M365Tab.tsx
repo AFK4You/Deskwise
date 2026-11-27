@@ -13,6 +13,7 @@ type M365 = {
   ssoLabel: string;
   allowedDomains: string[];
   adminRole: string;
+  userRole: string;
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
@@ -120,6 +121,7 @@ export function M365Tab() {
         ssoLabel: form.ssoLabel,
         allowedDomains: list(form.domainsText),
         adminRole: form.adminRole,
+        userRole: form.userRole,
         mailEnabled: form.mailEnabled,
         mailFrom: form.mailFrom,
         conflictMails: form.conflictMails,
@@ -181,13 +183,18 @@ export function M365Tab() {
             <input className={inputCls} value={form.domainsText} onChange={(e) => set({ domainsText: e.target.value })} placeholder="firma.de, firma.com" />
           </Field>
         </div>
-        <Field label="Wert der App-Rolle für Administratoren">
-          <input className={`${inputCls} font-mono`} value={form.adminRole} onChange={(e) => set({ adminRole: e.target.value })} placeholder="Admin" />
-        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Wert der App-Rolle für Administratoren">
+            <input className={`${inputCls} font-mono`} value={form.adminRole} onChange={(e) => set({ adminRole: e.target.value })} placeholder="Admin" />
+          </Field>
+          <Field label="Wert der App-Rolle für Benutzer">
+            <input className={`${inputCls} font-mono`} value={form.userRole} onChange={(e) => set({ userRole: e.target.value })} placeholder="User" />
+          </Field>
+        </div>
         <Note>
-          Wer Admin ist, steuert Entra über <b>App-Rollen</b>: Benutzer bzw. Gruppen mit dieser Rolle werden Admins, alle anderen zugewiesenen
-          Benutzer normale Benutzer. Die Rolle wird bei jeder Anmeldung und per SCIM abgeglichen. Angemeldet werden können nur Benutzer, die
-          per SCIM angelegt wurden – unbekannte Konten werden abgewiesen.
+          Rechte kommen aus den <b>App-Rollen</b> der Unternehmensanwendung (per SCIM und bei jeder Anmeldung abgeglichen): <b>User</b> = erscheint in
+          der Planung, <b>Admin</b> = darf verwalten, <b>beide</b> = Admin, der selbst plant, <b>nur Admin</b> = reines Verwaltungskonto ohne
+          Eintrag in der Planung. Anmelden können sich nur per SCIM angelegte Benutzer.
         </Note>
         {form.ssoEnabled && info.localAuth && (
           <Note>Solange SSO aktiv ist, können sich nur Administratoren zusätzlich mit lokalem Passwort anmelden (Notzugang, falls Entra nicht erreichbar ist).</Note>

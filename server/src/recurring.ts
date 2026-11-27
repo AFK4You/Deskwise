@@ -28,7 +28,7 @@ export async function materialize(tx: Tx, opts: { ruleId?: number; from?: string
       insert into bookings (user_id, day, slot, status, desk_id, rule_id)
       select r.user_id, d::date, s.slot, s.status, case when ${withDesk} then s.desk_id else null end, r.id
       from recurring_rules r
-      join users u on u.id = r.user_id and u.active
+      join users u on u.id = r.user_id and u.active and u.planning
       cross join generate_series(${from}::date, ${to}::date, interval '1 day') d
       cross join lateral (values ('am', r.am_status, r.am_desk_id), ('pm', r.pm_status, r.pm_desk_id)) s(slot, status, desk_id)
       where (${ruleFilter}::int is null or r.id = ${ruleFilter}::int)

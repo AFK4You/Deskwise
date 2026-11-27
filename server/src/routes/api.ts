@@ -103,7 +103,7 @@ export function registerApiRoutes(app: FastifyInstance) {
     const start = mondayOf(q.start ?? today());
     const end = addDays(start, 4);
     const [users, bookings, holidays] = await Promise.all([
-      sql`select id, name, team_id, default_desk_id from users where active order by name`,
+      sql`select id, name, team_id, default_desk_id from users where active and planning order by name`,
       sql`select b.user_id, b.day, b.slot, b.status, b.desk_id, (b.rule_id is not null) as recurring,
                  (b.status = 'office' and b.desk_id is null
                    and (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end) is not null) as desk_lost
@@ -132,6 +132,8 @@ export function registerApiRoutes(app: FastifyInstance) {
       })
       .parse(req.body);
     if (!canEditUser(req, body.userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    const [target] = await sql<{ planning: boolean }[]>`select planning from users where id = ${body.userId} and active`;
+    if (!target?.planning) return reply.code(400).send({ error: 'Dieses Konto erscheint nicht in der Planung' });
     if (body.days.some((d) => isoWeekday(d) > 5)) return reply.code(400).send({ error: 'Nur Werktage buchbar' });
     const slots = (['am', 'pm'] as const).map((slot) => {
       const v = body[slot];

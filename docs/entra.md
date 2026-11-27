@@ -61,7 +61,7 @@ Die delegierten Berechtigungen `openid`, `email`, `profile` (Standard `User.Read
    | User | Benutzer/Gruppen | `User` | Darf Deskwise nutzen |
    | Admin | Benutzer/Gruppen | `Admin` | Darf Deskwise verwalten |
 
-   Der Wert `Admin` muss mit „Wert der App-Rolle für Administratoren“ in Deskwise übereinstimmen.
+   Die Werte `User` und `Admin` müssen mit „Wert der App-Rolle für Benutzer/Administratoren“ in Deskwise übereinstimmen.
 
 ## 1b. Zugriff über Gruppen steuern
 
@@ -74,7 +74,16 @@ Entra Admin Center → **Unternehmensanwendungen → Deskwise**
    - Gruppe *Desk User* → Rolle **User**
    - Gruppe *Desk Admin* → Rolle **Admin**
 
-Beispiel: Benutzer A ist in *Desk User* → normaler Benutzer. Benutzer B ist in *Desk User* und *Desk Admin* → Admin. Fällt B aus *Desk Admin* heraus, wird er beim nächsten Login bzw. SCIM-Abgleich wieder normaler Benutzer; fällt jemand aus allen Gruppen, wird er deaktiviert.
+| Mitglied in | Ergebnis in Deskwise |
+|---|---|
+| nur *Desk User* | normaler Benutzer, erscheint in der Planung |
+| *Desk User* und *Desk Admin* | Admin, erscheint in der Planung |
+| nur *Desk Admin* | **reines Verwaltungskonto**: darf verwalten, erscheint aber nicht in Wochenübersicht, Office-Screen und Erinnerungen |
+| keiner Gruppe | wird deaktiviert |
+
+Änderungen an den Gruppen wirken beim nächsten **SCIM-Zyklus** (Entra: etwa alle 40 Minuten, sofort mit *Bei Bedarf bereitstellen*) und zusätzlich bei der nächsten **Anmeldung** des Benutzers (Rollen im Token). Entra schickt die Rollen immer als vollständige Liste; Deskwise ersetzt die gespeicherten Rollen damit, sodass entzogene Admin-Rechte auch wirklich wegfallen.
+
+Der lokale Notfall-Admin aus `ADMIN_EMAIL` ist ebenfalls ein reines Verwaltungskonto. Bei lokalen Benutzern lässt sich das in der Benutzerverwaltung mit „In der Planung anzeigen“ umschalten.
 
 Gruppen einer Unternehmensanwendung zuzuweisen erfordert **Entra ID P1 oder P2** (z. B. in Microsoft 365 E3/E5 oder Business Premium enthalten). Ohne P1 lassen sich nur einzelne Benutzer zuweisen.
 
@@ -129,7 +138,7 @@ Entra Admin Center → **Unternehmensanwendungen → Deskwise → Bereitstellung
      | `givenName` / `surname` | `name.givenName` / `name.familyName` | optional |
      | **`objectId`** | **`externalId`** | Standard ist `mailNickname` – auf `objectId` ändern, damit SSO-Anmeldungen sicher dem richtigen Konto zugeordnet werden |
      | `department` | `urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department` | wird zum **Team** in Deskwise (wird bei Bedarf angelegt) |
-     | **`AppRoleAssignmentsComplex([appRoleAssignments])`** (Zuordnungstyp *Ausdruck*) | **`roles`** | neue Zuordnung hinzufügen; überträgt die App-Rollen → Admin-Recht |
+     | **`AppRoleAssignmentsComplex([appRoleAssignments])`** (Zuordnungstyp *Ausdruck*) | **`roles`** | neue Zuordnung; überträgt die App-Rollen. Vorher unter *Erweiterte Optionen → Attributliste für customappsso bearbeiten* das Attribut `roles` (Typ String, **mehrwertig**) anlegen, sonst meldet Entra „SchemaInvalid“ |
 
      Andere Zuordnungen (Telefon, Adresse, …) kann man entfernen; Deskwise ignoriert sie.
 4. **Einstellungen → Bereich: Nur zugewiesene Benutzer und Gruppen** (die Gruppen aus Schritt 1b).

@@ -16,6 +16,7 @@ type AdminUser = {
   team_id: number | null;
   default_desk_id: number | null;
   role: 'user' | 'admin';
+  planning: boolean;
   active: boolean;
   has_password: boolean;
   has_sso: boolean;
@@ -73,6 +74,7 @@ function UsersTab({ me }: { me: Me }) {
       teamId: edit.team_id ?? null,
       defaultDeskId: edit.default_desk_id ?? null,
       role: edit.role ?? 'user',
+      planning: edit.planning ?? true,
       active: edit.active,
       ...(edit.password ? { password: edit.password } : {}),
     };
@@ -87,7 +89,7 @@ function UsersTab({ me }: { me: Me }) {
     <>
       <div className="mb-3 flex gap-2">
         <input className={inputCls} placeholder="Suchen…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <Button onClick={() => setEdit({ role: 'user', active: true })}>
+        <Button onClick={() => setEdit({ role: 'user', active: true, planning: true })}>
           <Plus size={16} /> Benutzer
         </Button>
       </div>
@@ -98,6 +100,7 @@ function UsersTab({ me }: { me: Me }) {
               <div className="truncate text-sm font-medium">
                 {u.name}
                 {u.role === 'admin' && <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700">Admin</span>}
+                {!u.planning && <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700">nur Verwaltung</span>}
                 {!u.active && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">inaktiv</span>}
               </div>
               <div className="truncate text-xs text-slate-500">
@@ -178,6 +181,16 @@ function UsersTab({ me }: { me: Me }) {
                 placeholder="mind. 8 Zeichen"
               />
             </Field>
+            <label className={`flex items-start gap-2 text-sm ${edit.scim ? 'opacity-60' : ''}`}>
+              <input type="checkbox" className="mt-0.5" disabled={edit.scim} checked={edit.planning ?? true} onChange={(e) => setEdit({ ...edit, planning: e.target.checked })} />
+              <span>
+                In der Planung anzeigen
+                <span className="block text-xs text-slate-500">
+                  Aus = reines Verwaltungskonto (z. B. Notfall-Admin): erscheint nicht in der Wochenübersicht, auf dem Screen und in Erinnerungen.
+                  {edit.scim && ' Bei Entra-Benutzern gesteuert über die App-Rollen.'}
+                </span>
+              </span>
+            </label>
             {edit.id && edit.id !== me.id && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={edit.active ?? true} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} />
