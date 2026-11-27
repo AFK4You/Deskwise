@@ -155,4 +155,5 @@ Verhalten in Deskwise:
 | SCIM „Verbindung testen“ schlägt fehl | Deskwise nicht öffentlich erreichbar, Zertifikat nicht vertrauenswürdig oder Token falsch/gelöscht |
 | Test-Mail: 403 | Mail.Send fehlt bzw. Exchange-Beschränkung schließt das Absender-Postfach aus (`Test-ServicePrincipalAuthorization`) |
 | Test-Mail: 404 | Absender-Postfach existiert nicht |
+| Unklar, was Entra schickt | `SCIM_DEBUG=true` in die `.env`, neu starten, *Bei Bedarf bereitstellen* ausführen und `docker compose logs app` ansehen |
 | Nach Änderung von `SESSION_SECRET` funktionieren SSO/Mail nicht mehr | Das Client-Secret ist damit verschlüsselt – in Deskwise neu eintragen |

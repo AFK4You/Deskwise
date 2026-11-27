@@ -290,6 +290,16 @@ export function registerScimRoutes(app: FastifyInstance) {
       }
     });
 
+    // SCIM_DEBUG=true logs every SCIM request (method, path, body – never the token) for troubleshooting
+    if (process.env.SCIM_DEBUG === 'true') {
+      scim.addHook('preHandler', async (req: FastifyRequest) => {
+        req.log.info({ scim: { method: req.method, url: req.url, body: req.body ?? null } }, 'scim request');
+      });
+      scim.addHook('onResponse', async (req: FastifyRequest, reply: FastifyReply) => {
+        req.log.info({ scim: { method: req.method, url: req.url, status: reply.statusCode } }, 'scim response');
+      });
+    }
+
     scim.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
       if (!(await verifyApiKey(req, 'scim'))) {
         return send(reply, 401, { schemas: [S_ERROR], status: '401', detail: 'Ungültiges SCIM-Token' });
