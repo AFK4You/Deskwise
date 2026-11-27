@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, Armchair, Star, AlertTriangle } from 'lucide-react';
+import { Check, Armchair, Star, AlertTriangle, Eraser } from 'lucide-react';
 import type { Slot, SlotValue, Status, Week } from '../lib/api';
 import { STATUS, STATUS_ORDER } from '../lib/status';
 import { dayLong, weekdayShort, dayShort, WEEKDAYS, isoWeekday } from '../lib/dates';
-import { useDeskLabels, useMe, useMeta, useSaveBooking } from '../lib/queries';
+import { useDeleteBookings, useDeskLabels, useMe, useMeta, useSaveBooking } from '../lib/queries';
 import { Button, Modal, Toggle } from './ui';
 
 type Mode = 'full' | 'am' | 'pm';
@@ -30,6 +30,7 @@ export function BookingDialog({
   const deskLabels = useDeskLabels();
   const { data: me } = useMe();
   const save = useSaveBooking();
+  const remove = useDeleteBookings();
 
   const current = (slot: Slot): SlotValue => {
     const b = week.bookings.find((x) => x.user_id === target.userId && x.day === target.day && x.slot === slot);
@@ -115,6 +116,24 @@ export function BookingDialog({
     return hits.length ? [{ deskId: c.deskId, label: c.label, hits }] : [];
   });
 
+  // Selected days that have an entry of this person (only those can be removed)
+  const daysWithEntry = days.filter((d) => week.bookings.some((b) => b.user_id === target.userId && b.day === d));
+  const holidayNames = new Map(week.holidays.map((h) => [h.day, h.name]));
+  const removeHint =
+    daysWithEntry.length === 1 && holidayNames.has(daysWithEntry[0])
+      ? `Entfernt den Eintrag – danach gilt wieder „${holidayNames.get(daysWithEntry[0])}“.`
+      : 'Entfernt den Eintrag. Danach gilt wieder die Serie bzw. der Feiertag, sonst ist der Tag leer.';
+  const removeEntries = () => {
+    remove.mutate(
+      { userId: target.userId, days: daysWithEntry },
+      {
+        onSuccess: () => onToast(daysWithEntry.length === 1 ? 'Eintrag gelöscht' : `${daysWithEntry.length} Einträge gelöscht`),
+        onError: (e) => onToast((e as Error).message, 'error'),
+      },
+    );
+    onClose();
+  };
+
   const submit = () => {
     if (conflicts.length) return;
     save.mutate(
@@ -145,6 +164,17 @@ export function BookingDialog({
       onClose={onClose}
       footer={
         <>
+          {daysWithEntry.length > 0 && (
+            <Button
+              variant="danger"
+              className="mr-auto"
+              onClick={removeEntries}
+              disabled={remove.isPending}
+              title={removeHint}
+            >
+              <Eraser size={16} /> {daysWithEntry.length > 1 ? `${daysWithEntry.length} Einträge löschen` : 'Eintrag löschen'}
+            </Button>
+          )}
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>

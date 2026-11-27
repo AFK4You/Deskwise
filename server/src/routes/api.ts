@@ -121,6 +121,24 @@ export function registerApiRoutes(app: FastifyInstance) {
     };
   });
 
+  // Remove entries again: afterwards a series (re-filled right away) or a holiday applies again
+  app.delete('/api/bookings', async (req, reply) => {
+    const body = z.object({ userId: z.number().int(), days: z.array(date).min(1).max(31) }).parse(req.body);
+    if (!canEditUser(req, body.userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
+    const removed = await sql.begin(async (tx) => {
+      const rows = await tx<{ day: string }[]>`
+        delete from bookings where user_id = ${body.userId} and day in ${tx(body.days)} returning day`;
+      // Series of this user fill the days again (holidays are skipped by materialize)
+      const from = [...body.days].sort()[0];
+      const rules = await tx<{ id: number }[]>`select id from recurring_rules where user_id = ${body.userId}`;
+      for (const r of rules) await materialize(tx, { ruleId: r.id, from: from < today() ? today() : from });
+      return rows.length;
+    });
+    const promoted = await promoteWaiting();
+    await publish({ type: 'bookings', days: [...new Set([...body.days, ...promoted])] });
+    return { ok: true, removed };
+  });
+
   app.put('/api/bookings', async (req, reply) => {
     const body = z
       .object({

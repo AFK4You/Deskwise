@@ -111,3 +111,33 @@ export function useSaveBooking() {
     },
   });
 }
+
+/** Remove a user's entries on the given days (series/holidays apply again). */
+export function useDeleteBookings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { userId: number; days: string[] }) =>
+      api<{ ok: true; removed: number }>('/api/bookings', { method: 'DELETE', body: input }),
+    onMutate: async (input) => {
+      const snapshots: [string, Week | undefined][] = [];
+      for (const w of new Set(input.days.map(mondayOf))) {
+        await qc.cancelQueries({ queryKey: ['week', w] });
+        const prev = qc.getQueryData<Week>(['week', w]);
+        snapshots.push([w, prev]);
+        if (prev) {
+          qc.setQueryData<Week>(['week', w], {
+            ...prev,
+            bookings: prev.bookings.filter((b) => !(b.user_id === input.userId && input.days.includes(b.day))),
+          });
+        }
+      }
+      return { snapshots };
+    },
+    onError: (_e, _input, ctx) => {
+      for (const [w, prev] of ctx?.snapshots ?? []) qc.setQueryData(['week', w], prev);
+    },
+    onSettled: (_d, _e, input) => {
+      for (const w of new Set(input.days.map(mondayOf))) qc.invalidateQueries({ queryKey: ['week', w] });
+    },
+  });
+}
