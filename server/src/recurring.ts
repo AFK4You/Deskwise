@@ -6,8 +6,11 @@ import { publish } from './events.js';
 
 type Tx = Sql | TransactionSql<{ date: string }>;
 
+/** SQL: the desk the series wants for this half-day (needs aliases b = bookings, r = recurring_rules). */
+export const RULE_DESK = sql`(case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end)`;
+
 /** Last day that recurring rules are written for (today + RECURRING_WEEKS_AHEAD weeks). */
-export function horizon(): string {
+function horizon(): string {
   return addDays(today(), config.recurringWeeksAhead * 7);
 }
 
@@ -41,7 +44,7 @@ export async function materialize(tx: Tx, opts: { ruleId?: number; from?: string
 }
 
 /** Rule bookings beyond the horizon (e.g. after lowering RECURRING_WEEKS_AHEAD) are removed. */
-export async function trimBeyondHorizon(tx: Tx): Promise<string[]> {
+async function trimBeyondHorizon(tx: Tx): Promise<string[]> {
   const rows = await tx<{ day: string }[]>`
     delete from bookings where rule_id is not null and day > ${horizon()} returning day`;
   return [...new Set(rows.map((r) => r.day))];
@@ -57,7 +60,7 @@ export async function promoteWaiting(): Promise<string[]> {
     select b.user_id, b.day, b.slot, x.desk_id
     from bookings b
     join recurring_rules r on r.id = b.rule_id
-    cross join lateral (select case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end as desk_id) x
+    cross join lateral (select ${RULE_DESK} as desk_id) x
     join desks d on d.id = x.desk_id and d.active
     where b.day >= ${today()} and b.status = 'office' and b.desk_id is null
       and not exists (select 1 from bookings o where o.desk_id = x.desk_id and o.day = b.day and o.slot = b.slot)
@@ -77,13 +80,19 @@ export async function promoteWaiting(): Promise<string[]> {
   return [...changed];
 }
 
+/**
+ * After bookings changed (or desks became free): waiting series move up, then all browsers
+ * are told which days to reload.
+ */
+export async function afterBookingsChanged(days: string[] = []) {
+  const all = [...new Set([...days, ...(await promoteWaiting())])];
+  if (all.length) await publish({ type: 'bookings', days: all });
+}
+
 /** Fill up to the horizon, trim beyond it and let waiting series move up. */
-export async function runRecurring() {
+async function runRecurring() {
   await materialize(sql);
-  const trimmed = await trimBeyondHorizon(sql);
-  const promoted = await promoteWaiting();
-  const days = [...new Set([...trimmed, ...promoted])];
-  if (days.length) await publish({ type: 'bookings', days });
+  await afterBookingsChanged(await trimBeyondHorizon(sql));
 }
 
 export function startRecurringJob(log: (msg: string) => void) {

@@ -48,7 +48,8 @@ Neue Datei `server/migrations/NNN_beschreibung.sql` mit der nächsten Nummer. Si
 
 - **SQL** nur über die Tagged Templates von `postgres.js` (`` sql`… ${wert} …` ``) – Werte werden immer als Parameter übergeben. Dynamische Spaltenlisten (`sql(patch)`) nur mit Schlüsseln aus dem Code, nie aus Benutzereingaben. Kein `sql.unsafe` außer in den Migrationen.
 - **Eingaben** jeder Route mit Zod validieren, Längen und Mengen begrenzen. Achtung Zod 4: `.default()` greift auch in `.partial()`-Schemas.
-- **Rechte**: neue `/api/*`-Routen sind automatisch nur für angemeldete Benutzer; Admin-Routen in `routes/admin.ts` registrieren. Eigentum (z. B. „nur eigene Buchungen“) in der Route prüfen.
+- **Rechte**: neue `/api/*`-Routen sind automatisch nur für angemeldete Benutzer; nur Routen, die ohne Login funktionieren müssen, bekommen `{ config: { public: true } }`. Admin-Routen in `routes/admin.ts` registrieren. Eigentum (z. B. „nur eigene Buchungen“) in der Route prüfen.
+- **Nach Änderungen an Buchungen** `afterBookingsChanged(days)` aufrufen (Plätze nachrücken lassen, Browser informieren).
 - **Frontend**: schreibende Anfragen über `api()` aus `web/src/lib/api.ts` (setzt den CSRF-Header). Kein `dangerouslySetInnerHTML`, keine Inline-Styles/-Skripte (die CSP verbietet sie).
 - **Texte** in der Oberfläche auf Deutsch, Code und Kommentare auf Englisch.
 - **Dunkelmodus**: zu jeder hellen Farbklasse eine `dark:`-Variante.

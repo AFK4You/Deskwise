@@ -78,7 +78,7 @@ Feiertage werden übersprungen. Ein manuell geänderter Tag verliert den Bezug z
 
 ## Anmeldung und Rechte
 
-Jede Anfrage durchläuft einen `onRequest`-Hook, der anhand der **vom Router gewählten Route** entscheidet:
+Jede Anfrage durchläuft einen `onRequest`-Hook, der anhand der **vom Router gewählten Route** entscheidet. Jede `/api/*`-Route braucht eine Sitzung, außer sie ist ausdrücklich mit `config: { public: true }` markiert:
 
 | Bereich | Authentifizierung |
 |---|---|

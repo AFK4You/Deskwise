@@ -1,28 +1,20 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
 import { createSession, destroySession, hashPassword, loginFailed, loginLockedFor, loginSucceeded, needsRehash, verifyPassword } from '../auth.js';
 import { localAuthMode } from '../oidc.js';
 import { ssoConfig } from '../settings.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
-import { materialize, promoteWaiting } from '../recurring.js';
+import { RULE_DESK, afterBookingsChanged, materialize } from '../recurring.js';
 import { publish, subscribe } from '../events.js';
 
-export const STATUSES = ['office', 'home', 'vacation', 'out', 'absent', 'holiday', 'school', 'unknown'] as const;
+const STATUSES = ['office', 'home', 'vacation', 'out', 'absent', 'holiday', 'school', 'unknown'] as const;
 
 const date = z.string().regex(DATE_RE);
 const slotSchema = z.object({
   status: z.enum(STATUSES),
   deskId: z.number().int().positive().nullable().optional(),
 });
-
-export function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
-  if (req.user?.role !== 'admin') {
-    reply.code(403).send({ error: 'Nur für Administratoren' });
-    return false;
-  }
-  return true;
-}
 
 export async function isActiveDesk(deskId: number): Promise<boolean> {
   const [d] = await sql`select 1 from desks where id = ${deskId} and active`;
@@ -34,19 +26,21 @@ function canEditUser(req: FastifyRequest, userId: number) {
 }
 
 export function registerApiRoutes(app: FastifyInstance) {
-  app.get('/api/health', async () => {
+  const open = { config: { public: true } };
+
+  app.get('/api/health', open, async () => {
     await sql`select 1`;
     return { ok: true };
   });
 
-  app.get('/api/config', async () => {
+  app.get('/api/config', open, async () => {
     const [sso, mode] = await Promise.all([ssoConfig(), localAuthMode()]);
     return { localAuth: mode !== 'off', localAdminsOnly: mode === 'admins', oidc: sso ? { label: sso.label } : null };
   });
 
   app.post(
     '/api/auth/login',
-    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    { config: { public: true, rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const mode = await localAuthMode();
       if (mode === 'off') return reply.code(404).send({ error: 'Lokale Anmeldung deaktiviert' });
@@ -79,7 +73,7 @@ export function registerApiRoutes(app: FastifyInstance) {
     },
   );
 
-  app.post('/api/auth/logout', async (req, reply) => {
+  app.post('/api/auth/logout', open, async (req, reply) => {
     await destroySession(req, reply);
     return { ok: true };
   });
@@ -87,10 +81,8 @@ export function registerApiRoutes(app: FastifyInstance) {
   app.get('/api/me', async (req) => req.user);
 
   app.patch('/api/me', async (req, reply) => {
-    if (req.body && typeof req.body === 'object' && 'teamId' in req.body) {
-      return reply.code(403).send({ error: 'Das Team wird von der Verwaltung festgelegt' });
-    }
-    const body = z.object({ defaultDeskId: z.number().int().positive().nullable().optional() }).parse(req.body);
+    // Only the Stammplatz – the team is managed by admins / Entra (strict: other fields are rejected)
+    const body = z.object({ defaultDeskId: z.number().int().positive().nullable().optional() }).strict().parse(req.body);
     if (body.defaultDeskId && !(await isActiveDesk(body.defaultDeskId))) {
       return reply.code(400).send({ error: 'Platz nicht verfügbar' });
     }
@@ -120,8 +112,7 @@ export function registerApiRoutes(app: FastifyInstance) {
     const [users, bookings, holidays] = await Promise.all([
       sql`select id, name, team_id, default_desk_id from users where active and planning order by name`,
       sql`select b.user_id, b.day, b.slot, b.status, b.desk_id, (b.rule_id is not null) as recurring,
-                 (b.status = 'office' and b.desk_id is null
-                   and (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end) is not null) as desk_lost
+                 (b.status = 'office' and b.desk_id is null and ${RULE_DESK} is not null) as desk_lost
           from bookings b left join recurring_rules r on r.id = b.rule_id
           where b.day between ${start} and ${end}`,
       sql`select day, name from holidays where day between ${start} and ${end}`,
@@ -143,14 +134,12 @@ export function registerApiRoutes(app: FastifyInstance) {
     const removed = await sql.begin(async (tx) => {
       const rows = await tx<{ day: string }[]>`
         delete from bookings where user_id = ${body.userId} and day in ${tx(body.days)} returning day`;
-      // Series of this user fill the days again (holidays are skipped by materialize)
-      const from = [...body.days].sort()[0];
-      const rules = await tx<{ id: number }[]>`select id from recurring_rules where user_id = ${body.userId}`;
-      for (const r of rules) await materialize(tx, { ruleId: r.id, from: from < today() ? today() : from });
+      // Series fill the days again (only missing rows, holidays are skipped)
+      const first = [...body.days].sort()[0];
+      await materialize(tx, { from: first < today() ? today() : first });
       return rows.length;
     });
-    const promoted = await promoteWaiting();
-    await publish({ type: 'bookings', days: [...new Set([...body.days, ...promoted])] });
+    await afterBookingsChanged(body.days);
     return { ok: true, removed };
   });
 
@@ -222,8 +211,7 @@ export function registerApiRoutes(app: FastifyInstance) {
       }
       throw err;
     }
-    const promoted = await promoteWaiting();
-    await publish({ type: 'bookings', days: [...new Set([...body.days, ...promoted])] });
+    await afterBookingsChanged(body.days);
     return { ok: true, conflicts };
   });
 
@@ -235,7 +223,7 @@ export function registerApiRoutes(app: FastifyInstance) {
       select r.id, r.user_id, r.weekday, r.am_status, r.am_desk_id, r.pm_status, r.pm_desk_id, r.valid_from,
              (select count(distinct b.day)::int from bookings b
               where b.rule_id = r.id and b.day >= ${today()} and b.status = 'office' and b.desk_id is null
-                and (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end) is not null) as lost_days
+                and ${RULE_DESK} is not null) as lost_days
       from recurring_rules r where r.user_id = ${userId} order by r.weekday`;
   });
 
@@ -250,8 +238,7 @@ export function registerApiRoutes(app: FastifyInstance) {
       await tx`delete from recurring_rules where id = ${id}`;
       return rows;
     });
-    const promoted = await promoteWaiting();
-    await publish({ type: 'bookings', days: [...new Set([...removed.map((r) => r.day), ...promoted])] });
+    await afterBookingsChanged(removed.map((r) => r.day));
     return { ok: true };
   });
 

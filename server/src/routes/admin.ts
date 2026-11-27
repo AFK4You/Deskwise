@@ -2,36 +2,36 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
 import { hashPassword, revokeSessions } from '../auth.js';
-import { DATE_RE, addDays as addDaysLocal, today } from '../dates.js';
-import { materialize, promoteWaiting } from '../recurring.js';
+import { DATE_RE, addDays, today } from '../dates.js';
+import { afterBookingsChanged, materialize } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
 import { deactivateUser } from '../users.js';
 import { config } from '../config.js';
-import { getSettings, ssoConfig, updateSettings } from '../settings.js';
-import { oidcRedirectUri, testSso } from '../oidc.js';
+import { entraIssuer, getSettings, ssoConfig, updateSettings } from '../settings.js';
+import { oidcRedirectUri, testIssuer } from '../oidc.js';
 import { GraphError, sendMail, tokenRoles } from '../m365.js';
 import { reminderMail, reminderRecipients, reminderTargetWeek } from '../notify.js';
-import { isActiveDesk, requireAdmin } from './api.js';
+import { isActiveDesk } from './api.js';
 
 const id = z.object({ id: z.coerce.number().int() });
 const optText = z.string().trim().min(1).max(200);
 
 export function registerAdminRoutes(app: FastifyInstance) {
   app.register(async (admin) => {
+    // Every route in this plugin is for admins only
     admin.addHook('preHandler', async (req, reply) => {
-      if (!requireAdmin(req, reply)) return reply;
+      if (req.user?.role !== 'admin') return reply.code(403).send({ error: 'Nur für Administratoren' });
     });
     admin.setErrorHandler((err, req, reply) => {
       if (isUniqueViolation(err)) return reply.code(409).send({ error: 'Name bzw. E-Mail existiert bereits' });
       return reply.send(err);
     });
+    // After every change: e.g. a reactivated desk frees a place for a waiting series; clients reload meta data
     admin.addHook('onResponse', async (req) => {
       if (req.method === 'GET') return;
-      // e.g. a reactivated desk or a deactivated user frees desks for waiting series
-      const promoted = await promoteWaiting().catch(() => []);
-      if (promoted.length) await publish({ type: 'bookings', days: promoted });
+      await afterBookingsChanged().catch((err) => req.log.error(err));
       await publish({ type: 'meta' });
     });
 
@@ -160,6 +160,10 @@ export function registerAdminRoutes(app: FastifyInstance) {
       // The plain key is only part of this response.
       return createApiKey(b.name, b.scope, req.user!.id);
     });
+    admin.delete('/api/admin/api-keys/:id', async (req) => {
+      await sql`delete from api_keys where id = ${id.parse(req.params).id}`;
+      return { ok: true };
+    });
 
     // ---------- Microsoft 365 (SSO, SCIM, mail) and reminder settings
     const domainList = z.array(z.string().trim().toLowerCase().min(1)).max(50);
@@ -219,9 +223,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
         return { checks: [{ name: 'App-Registrierung', ok: false, detail: 'Tenant-ID und Client-ID eintragen' }] };
       }
       try {
-        const sso = await ssoConfig();
-        const r = await testSso({ issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`, clientId: m.clientId, clientSecret: m.clientSecret, label: '', allowedDomains: [], adminRole: '', userRole: '' });
-        checks.push({ name: 'Anmeldung (OIDC)', ok: true, detail: `Tenant gefunden${sso ? ', SSO ist aktiv' : ', SSO ist noch ausgeschaltet'} · Redirect-URI ${r.redirectUri}` });
+        await testIssuer(entraIssuer(m.tenantId));
+        const active = (await ssoConfig()) ? 'SSO ist aktiv' : 'SSO ist noch ausgeschaltet';
+        checks.push({ name: 'Anmeldung (OIDC)', ok: true, detail: `Tenant gefunden, ${active} · Redirect-URI ${oidcRedirectUri}` });
       } catch (err) {
         checks.push({ name: 'Anmeldung (OIDC)', ok: false, detail: `Tenant nicht gefunden: ${(err as Error).message}` });
       }
@@ -266,16 +270,12 @@ export function registerAdminRoutes(app: FastifyInstance) {
       const recipients = await reminderRecipients(monday);
       const own = recipients.find((x) => x.id === req.user!.id);
       try {
-        await sendMail({ to: req.user!.email, ...reminderMail(req.user!.name, monday, own?.missing ?? [monday, addDaysLocal(monday, 2)]) });
+        await sendMail({ to: req.user!.email, ...reminderMail(req.user!.name, monday, own?.missing ?? [monday, addDays(monday, 2)]) });
       } catch (err) {
         if (err instanceof GraphError) return reply.code(400).send({ error: err.message });
         throw err;
       }
       return { ok: true, to: req.user!.email, week: monday, recipients: recipients.map((x) => ({ name: x.name, missing: x.missing.length })) };
-    });
-    admin.delete('/api/admin/api-keys/:id', async (req) => {
-      await sql`delete from api_keys where id = ${id.parse(req.params).id}`;
-      return { ok: true };
     });
 
     // ---------- Holidays

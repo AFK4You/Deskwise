@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { addDays, isoWeekday, mondayOf, today } from './dates.js';
 import { getSettings, updateSettings } from './settings.js';
 import { mailConfigured, sendMail } from './m365.js';
+import { RULE_DESK } from './recurring.js';
 
 // Mail notifications via Microsoft Graph:
 //  - weekly reminder to people with days still missing in the target week
@@ -118,7 +119,7 @@ async function runConflictMails(log: (msg: string) => void) {
     from bookings b
     join recurring_rules r on r.id = b.rule_id
     join users u on u.id = b.user_id and u.active and u.planning
-    join desks d on d.id = (case b.slot when 'am' then r.am_desk_id else r.pm_desk_id end)
+    join desks d on d.id = ${RULE_DESK}
     join rooms ro on ro.id = d.room_id
     where b.day >= ${today()} and b.status = 'office' and b.desk_id is null and not b.conflict_notified
     order by b.user_id, b.day, b.slot`;

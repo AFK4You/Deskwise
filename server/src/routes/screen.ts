@@ -16,7 +16,7 @@ type Person = { name: string; slot: Slot; places: Place[] };
 export function registerScreenRoutes(app: FastifyInstance) {
   app.get(
     '/api/screen/today',
-    { preHandler: requireApiKey('screen'), config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    { preHandler: requireApiKey('screen'), config: { public: true, rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (_req, reply) => {
       const day = today();
       const [rows, [holiday]] = await Promise.all([

@@ -26,10 +26,11 @@ declare module 'fastify' {
   interface FastifyRequest {
     user: SessionUser | null;
   }
+  interface FastifyContextConfig {
+    /** Route works without a user session (login, health, office screen with its own API key). */
+    public?: boolean;
+  }
 }
-
-// Routes without a user session. /api/screen/ authenticates with an API key instead.
-const PUBLIC_API = ['/api/health', '/api/config', '/api/auth/', '/api/screen/'];
 
 const app = Fastify({
   logger: { level: config.logLevel },
@@ -80,7 +81,8 @@ app.addHook('onRequest', async (req, reply) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-deskwise'] !== '1') {
     return reply.code(403).send({ error: 'Ungültige Anfrage' });
   }
-  if (PUBLIC_API.some((p) => route === p || (p.endsWith('/') && route.startsWith(p)))) return;
+  // Every API route needs a session unless it is explicitly marked public
+  if (req.routeOptions.config.public) return;
   const user = await userFromRequest(req);
   if (!user) return reply.code(401).send({ error: 'Nicht angemeldet' });
   req.user = user;

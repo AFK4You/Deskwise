@@ -45,7 +45,7 @@ const DEFAULTS = {
   reminder: { enabled: false, weekday: 5, time: '12:00', week: 'next', lastSentWeek: null } as ReminderSettings,
 };
 type Sections = typeof DEFAULTS;
-export type SectionName = keyof Sections;
+type SectionName = keyof Sections;
 
 const SECRET_FIELDS: Record<string, string[]> = { m365: ['clientSecret'] };
 
@@ -99,12 +99,15 @@ export async function updateSettings<S extends SectionName>(section: S, patch: P
   return next as Sections[S];
 }
 
+/** OIDC issuer of an Entra tenant (always tenant-specific, never "common"). */
+export const entraIssuer = (tenantId: string) => `https://login.microsoftonline.com/${tenantId}/v2.0`;
+
 /** Effective SSO configuration: admin UI settings, falling back to the OIDC_* environment variables. */
 export async function ssoConfig() {
   const m = await getSettings('m365');
   if (m.ssoEnabled && m.tenantId && m.clientId) {
     return {
-      issuer: `https://login.microsoftonline.com/${m.tenantId}/v2.0`,
+      issuer: entraIssuer(m.tenantId),
       clientId: m.clientId,
       clientSecret: m.clientSecret,
       label: m.ssoLabel || 'Mit Microsoft anmelden',

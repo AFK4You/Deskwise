@@ -23,7 +23,7 @@ Unterstützt wird jeweils der aktuelle Stand von `main`.
 
 ### Autorisierung
 
-- Die Authentifizierung entscheidet anhand der **Route, die der Router tatsächlich gewählt hat** – nicht anhand des rohen Pfads. Kodierte Schreibweisen wie `/%61pi/…` landen so ebenfalls in der Prüfung.
+- Die Authentifizierung entscheidet anhand der **Route, die der Router tatsächlich gewählt hat** – nicht anhand des rohen Pfads. Kodierte Schreibweisen wie `/%61pi/…` landen so ebenfalls in der Prüfung. Jede API-Route braucht eine Sitzung, außer sie ist ausdrücklich als öffentlich markiert (Login, Health, Office-Screen mit eigenem Key) – eine neue Route kann also nicht versehentlich offen sein.
 - `/api/admin/*` prüft zusätzlich die Admin-Rolle; Buchungen und Serien prüfen, dass sie der eigenen Person gehören (oder ein Admin handelt).
 - **API-Keys** (Office-Screen) und **SCIM-Tokens** haben je einen eigenen Bereich; ein Screen-Key öffnet weder SCIM noch die API. Gespeichert wird nur ein SHA-256-Hash, angezeigt wird der Key einmalig.
 

@@ -52,6 +52,7 @@ export const config = {
   adminEmail: env.ADMIN_EMAIL?.toLowerCase(),
   adminPassword: env.ADMIN_PASSWORD,
   seedDemo: env.SEED_DEMO === 'true',
+  scimDebug: env.SCIM_DEBUG === 'true',
   recurringWeeksAhead: Number(env.RECURRING_WEEKS_AHEAD ?? 2),
   holidayState: (env.HOLIDAY_STATE ?? '').toUpperCase(),
 };

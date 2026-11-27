@@ -1,7 +1,6 @@
 import { sql } from './db.js';
 import { today } from './dates.js';
-import { promoteWaiting } from './recurring.js';
-import { publish } from './events.js';
+import { afterBookingsChanged } from './recurring.js';
 
 /**
  * Deactivates a user (admin UI or SCIM): ends sessions, removes series and future
@@ -15,7 +14,5 @@ export async function deactivateUser(userId: number) {
     const rows = await tx<{ day: string }[]>`delete from bookings where user_id = ${userId} and day > ${today()} returning day`;
     return rows.map((r) => r.day);
   });
-  const promoted = await promoteWaiting();
-  const days = [...new Set([...freed, ...promoted])];
-  if (days.length) await publish({ type: 'bookings', days });
+  await afterBookingsChanged(freed);
 }

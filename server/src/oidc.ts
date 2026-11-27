@@ -34,9 +34,8 @@ function getClient(sso: Sso) {
 }
 
 /** Checks that the issuer can be discovered (used by the admin connection test). */
-export async function testSso(sso: Sso) {
-  const issuer = await Issuer.discover(sso.issuer);
-  return { issuer: issuer.metadata.issuer, redirectUri };
+export async function testIssuer(issuer: string) {
+  await Issuer.discover(issuer);
 }
 
 export { redirectUri as oidcRedirectUri };
@@ -48,7 +47,7 @@ export async function localAuthMode(): Promise<'all' | 'admins' | 'off'> {
 }
 
 export function registerOidcRoutes(app: FastifyInstance) {
-  app.get('/api/auth/oidc/start', async (req, reply) => {
+  app.get('/api/auth/oidc/start', { config: { public: true } }, async (req, reply) => {
     const sso = await ssoConfig();
     if (!sso) return reply.redirect('/login');
     let client: BaseClient;
@@ -80,7 +79,7 @@ export function registerOidcRoutes(app: FastifyInstance) {
     );
   });
 
-  app.get('/api/auth/oidc/callback', async (req, reply) => {
+  app.get('/api/auth/oidc/callback', { config: { public: true } }, async (req, reply) => {
     const fail = (reason: string) => {
       req.log.warn({ reason }, 'oidc login failed');
       return reply.redirect(`/login?error=${encodeURIComponent(reason)}`);
