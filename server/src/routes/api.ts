@@ -66,19 +66,16 @@ export function registerApiRoutes(app: FastifyInstance) {
   app.get('/api/me', async (req) => req.user);
 
   app.patch('/api/me', async (req, reply) => {
-    const body = z
-      .object({
-        teamId: z.number().int().nullable().optional(),
-        defaultDeskId: z.number().int().positive().nullable().optional(),
-      })
-      .parse(req.body);
+    if (req.body && typeof req.body === 'object' && 'teamId' in req.body) {
+      return reply.code(403).send({ error: 'Das Team wird von der Verwaltung festgelegt' });
+    }
+    const body = z.object({ defaultDeskId: z.number().int().positive().nullable().optional() }).parse(req.body);
     if (body.defaultDeskId && !(await isActiveDesk(body.defaultDeskId))) {
       return reply.code(400).send({ error: 'Platz nicht verfügbar' });
     }
-    const patch: Record<string, unknown> = {};
-    if (body.teamId !== undefined) patch.team_id = body.teamId;
-    if (body.defaultDeskId !== undefined) patch.default_desk_id = body.defaultDeskId;
-    if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${req.user!.id}`;
+    if (body.defaultDeskId !== undefined) {
+      await sql`update users set default_desk_id = ${body.defaultDeskId} where id = ${req.user!.id}`;
+    }
     await publish({ type: 'meta' });
     return { ok: true };
   });
