@@ -92,7 +92,7 @@ if (existsSync(staticDir)) {
     root: staticDir,
     wildcard: false,
     setHeaders(res, path) {
-      res.setHeader(
+      res.header(
         'cache-control',
         path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
       );

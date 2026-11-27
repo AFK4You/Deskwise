@@ -47,7 +47,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
       name: optText,
       teamId: z.number().int().nullable().optional(),
       defaultDeskId: z.number().int().positive().nullable().optional(),
-      role: z.enum(['user', 'admin']).default('user'),
+      // no .default() here: with Zod 4 it would also apply in .partial() and demote admins on every edit
+      role: z.enum(['user', 'admin']).optional(),
       password: z.string().min(8).max(200).optional(),
       active: z.boolean().optional(),
       planning: z.boolean().optional(),
@@ -58,7 +59,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.defaultDeskId && !(await isActiveDesk(b.defaultDeskId))) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
       const hash = b.password ? await hashPassword(b.password) : null;
       const [u] = await sql`insert into users (email, name, team_id, default_desk_id, role, planning, password_hash)
-                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.defaultDeskId ?? null}, ${b.role}, ${b.planning ?? true}, ${hash}) returning id`;
+                            values (${b.email}, ${b.name}, ${b.teamId ?? null}, ${b.defaultDeskId ?? null}, ${b.role ?? 'user'}, ${b.planning ?? true}, ${hash}) returning id`;
       return u;
     });
 
