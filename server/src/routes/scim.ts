@@ -44,8 +44,8 @@ type Fields = {
   externalId?: string | null;
   active?: boolean;
   department?: string | null;
-  /** App role changes in request order: set (POST/PUT/replace), add or remove */
-  roleOps?: { op: 'set' | 'add' | 'remove'; values: string[] }[];
+  /** App role changes in request order: set the whole list, or remove single roles */
+  roleOps?: { op: 'set' | 'remove'; values: string[] }[];
 };
 
 class ScimError extends Error {
@@ -134,10 +134,12 @@ function fromResource(body: Record<string, unknown>): Fields {
   };
 }
 
+type OpKind = 'add' | 'replace' | 'remove';
+
 /** Applies one PATCH path/value to the field set (Entra sends e.g. path "active", value "False"). */
-function applyPath(f: Fields, path: string, value: unknown, remove: boolean, kind: 'add' | 'replace' | 'remove' = 'replace') {
-  const p = path.trim();
-  const lower = p.toLowerCase();
+function applyPath(f: Fields, path: string, value: unknown, kind: OpKind) {
+  const lower = path.trim().toLowerCase();
+  const remove = kind === 'remove';
   const v = remove ? null : value;
   if (lower === 'username') f.userName = str(v);
   else if (lower === 'displayname' || lower === 'name.formatted') f.name = str(v);
@@ -148,10 +150,9 @@ function applyPath(f: Fields, path: string, value: unknown, remove: boolean, kin
   else if (lower === 'roles' || lower.startsWith('roles[')) {
     // Entra always sends the complete list of assigned app roles as "Add" and never "Remove"
     // (known behaviour), so add/replace both replace the list – otherwise a revoked admin role would stay.
-    const op = kind === 'remove' ? 'remove' : 'set';
-    // "remove roles" without value clears them
+    // "remove" removes the given roles, without a value all of them.
     const values = roleValues(value);
-    (f.roleOps ??= []).push(op === 'remove' && !values.length ? { op: 'set', values: [] } : { op, values });
+    (f.roleOps ??= []).push(remove && values.length ? { op: 'remove', values } : { op: 'set', values: remove ? [] : values });
   } else if (lower.startsWith('emails')) f.email = Array.isArray(v) ? workEmail(v) : str(v);
   else if (lower === `${S_ENTERPRISE}:department`.toLowerCase()) f.department = str(v) ?? null;
   else if (lower === S_ENTERPRISE.toLowerCase() && v && typeof v === 'object') {
@@ -166,14 +167,13 @@ function fromPatch(body: Record<string, unknown>): Fields {
   if (!Array.isArray(ops)) throw new ScimError(400, 'Operations fehlt', 'invalidSyntax');
   const f: Fields = {};
   for (const op of ops) {
-    const kind = String(op?.op ?? '').toLowerCase();
-    if (!['add', 'replace', 'remove'].includes(kind)) throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
-    if (op.path) applyPath(f, String(op.path), op.value, kind === 'remove', kind as 'add' | 'replace' | 'remove');
+    const kind = opKind(op);
+    if (op.path) applyPath(f, String(op.path), op.value, kind);
     else if (op.value && typeof op.value === 'object') {
       for (const [k, v] of Object.entries(op.value as Record<string, unknown>)) {
         if (k === 'name' && v && typeof v === 'object') {
-          for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) applyPath(f, `name.${nk}`, nv, false);
-        } else applyPath(f, k, v, false, kind as 'add' | 'replace' | 'remove');
+          for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) applyPath(f, `name.${nk}`, nv, 'replace');
+        } else applyPath(f, k, v, kind);
       }
     }
   }
@@ -236,11 +236,9 @@ async function createUser(f: Fields): Promise<Row> {
 function applyRoleOps(current: string[] | null, ops: Fields['roleOps']): string[] | null {
   if (!ops?.length) return current;
   let roles = [...(current ?? [])];
-  const norm = (r: string) => r.toLowerCase();
   for (const o of ops) {
     if (o.op === 'set') roles = [...o.values];
-    else if (o.op === 'add') roles = [...roles, ...o.values.filter((v) => !roles.some((r) => norm(r) === norm(v)))];
-    else roles = roles.filter((r) => !o.values.some((v) => norm(v) === norm(r)));
+    else roles = roles.filter((r) => !o.values.some((v) => v.toLowerCase() === r.toLowerCase()));
   }
   return roles;
 }
@@ -277,20 +275,38 @@ async function updateUser(id: number, f: Fields) {
   if (f.active === false && cur.active) await deactivateUser(id);
 }
 
-/** Supports the filters Entra uses: attr eq "value" for userName, externalId, emails, id */
-async function list(filter: string | undefined, startIndex: number, count: number) {
+function opKind(op: { op?: unknown }): OpKind {
+  const kind = String(op?.op ?? '').toLowerCase();
+  if (kind !== 'add' && kind !== 'replace' && kind !== 'remove') throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
+  return kind;
+}
+
+/** startIndex/count of a list request (1-based, at most 200 per page) */
+function page(q: Record<string, string>) {
+  return { startIndex: Math.max(1, Number(q.startIndex) || 1), count: Math.min(200, Math.max(0, Number(q.count ?? 100) || 0)) };
+}
+
+/** The only filter form Entra uses: <attribute> eq "<value>" → [attribute (lower case), value] */
+function eqFilter(filter: string): [string, string] {
+  const m = /^\s*([\w.:\[\]" ]+?)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(filter);
+  if (!m) throw new ScimError(400, `Filter nicht unterstützt: ${filter}`, 'invalidFilter');
+  return [m[1].toLowerCase(), m[2].replace(/\\(.)/g, '$1')];
+}
+
+const unsupported = (attr: string) => new ScimError(400, `Filter-Attribut nicht unterstützt: ${attr}`, 'invalidFilter');
+const idFilter = (value: string, column: ReturnType<typeof sql>) => (/^\d+$/.test(value) ? sql`${column} = ${Number(value)}` : sql`false`);
+
+async function listUsers(q: Record<string, string>) {
+  const { startIndex, count } = page(q);
   let where = sql`true`;
-  if (filter) {
-    const m = /^\s*([\w.:\[\]" ]+?)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(filter);
-    if (!m) throw new ScimError(400, `Filter nicht unterstützt: ${filter}`, 'invalidFilter');
-    const attr = m[1].toLowerCase();
-    const value = m[2].replace(/\\(.)/g, '$1');
+  if (q.filter) {
+    const [attr, value] = eqFilter(q.filter);
     const v = value.toLowerCase();
     if (attr === 'username') where = sql`(lower(u.upn) = ${v} or (u.upn is null and lower(u.email) = ${v}))`;
     else if (attr === 'externalid') where = sql`u.external_id = ${value}`;
     else if (attr.startsWith('emails')) where = sql`lower(u.email) = ${v}`;
-    else if (attr === 'id') where = /^\d+$/.test(value) ? sql`u.id = ${Number(value)}` : sql`false`;
-    else throw new ScimError(400, `Filter-Attribut nicht unterstützt: ${m[1]}`, 'invalidFilter');
+    else if (attr === 'id') where = idFilter(value, sql`u.id`);
+    else throw unsupported(attr);
   }
   const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from users u where ${where}`;
   const rows = await sql<Row[]>`${select} where ${where} order by u.id offset ${startIndex - 1} limit ${count}`;
@@ -313,7 +329,7 @@ export function registerScimRoutes(app: FastifyInstance) {
     });
 
     // SCIM_DEBUG=true logs every SCIM request (method, path, body – never the token) for troubleshooting
-    if (process.env.SCIM_DEBUG === 'true') {
+    if (config.scimDebug) {
       scim.addHook('preHandler', async (req: FastifyRequest) => {
         req.log.info({ scim: { method: req.method, url: req.url, body: req.body ?? null } }, 'scim request');
       });
@@ -354,14 +370,9 @@ export function registerScimRoutes(app: FastifyInstance) {
       }),
     );
 
-    scim.get(`${BASE}/Users`, async (req, reply) => {
-      const q = req.query as Record<string, string>;
-      const startIndex = Math.max(1, Number(q.startIndex) || 1);
-      const count = Math.min(200, Math.max(0, Number(q.count ?? 100) || 0));
-      return send(reply, 200, await list(q.filter, startIndex, count));
-    });
+    scim.get(`${BASE}/Users`, async (req, reply) => send(reply, 200, await listUsers(req.query as Record<string, string>)));
 
-    scim.get(`${BASE}/Users/:id`, async (req, reply) => send(reply, 200, toScim(await load(userId(req)))));
+    scim.get(`${BASE}/Users/:id`, async (req, reply) => send(reply, 200, toScim(await load(idParam(req)))));
 
     scim.post(`${BASE}/Users`, async (req, reply) => {
       const u = await createUser(fromResource(req.body as Record<string, unknown>));
@@ -370,14 +381,14 @@ export function registerScimRoutes(app: FastifyInstance) {
     });
 
     scim.put(`${BASE}/Users/:id`, async (req, reply) => {
-      const id = userId(req);
+      const id = idParam(req);
       await updateUser(id, fromResource(req.body as Record<string, unknown>));
       await publish({ type: 'meta' });
       return send(reply, 200, toScim(await load(id)));
     });
 
     scim.patch(`${BASE}/Users/:id`, async (req, reply) => {
-      const id = userId(req);
+      const id = idParam(req);
       const body = req.body as Record<string, unknown>;
       if (Array.isArray(body.schemas) && !body.schemas.includes(S_PATCH)) throw new ScimError(400, 'PatchOp erwartet', 'invalidSyntax');
       await updateUser(id, fromPatch(body));
@@ -387,7 +398,7 @@ export function registerScimRoutes(app: FastifyInstance) {
 
     // Deskwise keeps history (bookings), so "delete" deactivates the user
     scim.delete(`${BASE}/Users/:id`, async (req, reply) => {
-      const id = userId(req);
+      const id = idParam(req);
       await load(id);
       await deactivateUser(id);
       await publish({ type: 'meta' });
@@ -398,9 +409,10 @@ export function registerScimRoutes(app: FastifyInstance) {
   });
 }
 
-function userId(req: FastifyRequest): number {
+/** :id route parameter (user or group) */
+function idParam(req: FastifyRequest): number {
   const id = Number((req.params as { id: string }).id);
-  if (!Number.isInteger(id) || id <= 0) throw new ScimError(404, 'User nicht gefunden');
+  if (!Number.isInteger(id) || id <= 0) throw new ScimError(404, 'Nicht gefunden');
   return id;
 }
 
@@ -469,23 +481,21 @@ async function updateGroupFields(id: number, f: { displayName?: string; external
   }
 }
 
+const excludesMembers = (q: Record<string, string>) => String(q.excludedAttributes ?? '').toLowerCase().includes('members');
+
 function registerGroupRoutes(scim: FastifyInstance) {
   scim.get(`${BASE}/Groups`, async (req, reply) => {
     const q = req.query as Record<string, string>;
-    const startIndex = Math.max(1, Number(q.startIndex) || 1);
-    const count = Math.min(200, Math.max(0, Number(q.count ?? 100) || 0));
+    const { startIndex, count } = page(q);
     let where = sql`true`;
     if (q.filter) {
-      const m = /^\s*(\w+)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(q.filter);
-      if (!m) throw new ScimError(400, `Filter nicht unterstützt: ${q.filter}`, 'invalidFilter');
-      const attr = m[1].toLowerCase();
-      const value = m[2].replace(/\\(.)/g, '$1');
+      const [attr, value] = eqFilter(q.filter);
       if (attr === 'displayname') where = sql`lower(display_name) = ${value.toLowerCase()}`;
       else if (attr === 'externalid') where = sql`external_id = ${value}`;
-      else if (attr === 'id') where = /^\d+$/.test(value) ? sql`id = ${Number(value)}` : sql`false`;
-      else throw new ScimError(400, `Filter-Attribut nicht unterstützt: ${m[1]}`, 'invalidFilter');
+      else if (attr === 'id') where = idFilter(value, sql`id`);
+      else throw unsupported(attr);
     }
-    const withMembers = !String(q.excludedAttributes ?? '').toLowerCase().includes('members');
+    const withMembers = !excludesMembers(q);
     const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from scim_groups where ${where}`;
     const rows = await sql<GroupRow[]>`
       select id, external_id, display_name, created_at from scim_groups where ${where} order by id offset ${startIndex - 1} limit ${count}`;
@@ -493,11 +503,9 @@ function registerGroupRoutes(scim: FastifyInstance) {
     return send(reply, 200, { schemas: [S_LIST], totalResults: total, startIndex, itemsPerPage: rows.length, Resources });
   });
 
-  scim.get(`${BASE}/Groups/:id`, async (req, reply) => {
-    const q = req.query as Record<string, string>;
-    const withMembers = !String(q.excludedAttributes ?? '').toLowerCase().includes('members');
-    return send(reply, 200, await toScimGroup(await loadGroup(userId(req)), withMembers));
-  });
+  scim.get(`${BASE}/Groups/:id`, async (req, reply) =>
+    send(reply, 200, await toScimGroup(await loadGroup(idParam(req)), !excludesMembers(req.query as Record<string, string>))),
+  );
 
   scim.post(`${BASE}/Groups`, async (req, reply) => {
     const b = req.body as Record<string, unknown>;
@@ -516,7 +524,7 @@ function registerGroupRoutes(scim: FastifyInstance) {
   });
 
   scim.put(`${BASE}/Groups/:id`, async (req, reply) => {
-    const id = userId(req);
+    const id = idParam(req);
     await loadGroup(id);
     const b = req.body as Record<string, unknown>;
     await updateGroupFields(id, { displayName: str(b.displayName), externalId: b.externalId === undefined ? undefined : (str(b.externalId) ?? null) });
@@ -525,15 +533,14 @@ function registerGroupRoutes(scim: FastifyInstance) {
   });
 
   scim.patch(`${BASE}/Groups/:id`, async (req, reply) => {
-    const id = userId(req);
+    const id = idParam(req);
     await loadGroup(id);
     const ops = (req.body as Record<string, unknown>).Operations;
     if (!Array.isArray(ops)) throw new ScimError(400, 'Operations fehlt', 'invalidSyntax');
     for (const op of ops) {
-      const kind = String(op?.op ?? '').toLowerCase();
+      const kind = opKind(op);
       const path = String(op?.path ?? '').trim();
       const lower = path.toLowerCase();
-      if (!['add', 'replace', 'remove'].includes(kind)) throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
       if (lower === 'members' || lower.startsWith('members[')) {
         // e.g. members[value eq "12"]
         const filtered = /members\[\s*value\s+eq\s+"([^"]+)"\s*\]/i.exec(path);
@@ -556,7 +563,7 @@ function registerGroupRoutes(scim: FastifyInstance) {
   });
 
   scim.delete(`${BASE}/Groups/:id`, async (req, reply) => {
-    const id = userId(req);
+    const id = idParam(req);
     await loadGroup(id);
     await sql`delete from scim_groups where id = ${id}`;
     return send(reply, 204);
