@@ -15,6 +15,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Hardening: read-only file system, no Linux capabilities, no privilege escalation
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
 
   db:
     image: postgres:16-alpine
@@ -29,6 +36,9 @@ services:
       test: ["CMD-SHELL", "pg_isready -U deskwise"]
       interval: 5s
       retries: 10
+    # PostgreSQL is only reachable inside the Compose network (no published port)
+    security_opt:
+      - no-new-privileges:true
 
   caddy:
     image: caddy:2-alpine
@@ -40,6 +50,10 @@ services:
       - "443:443"
     volumes:
       - caddy:/data
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   db:

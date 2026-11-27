@@ -9,6 +9,8 @@
 https:// {
 	tls /certs/deskwise.crt /certs/deskwise.key
 	reverse_proxy app:3000
+	# do not reveal the web server software
+	header -Server
 }
 
 # Port 80: nur Weiterleitung auf HTTPS
