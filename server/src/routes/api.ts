@@ -256,7 +256,12 @@ export function registerApiRoutes(app: FastifyInstance) {
   });
 
   // Server-Sent Events: clients refetch affected weeks when something changes.
+  // At most 10 open streams per user (several tabs are fine, endless connections are not).
+  const streams = new Map<number, number>();
   app.get('/api/events', (req, reply) => {
+    const uid = req.user!.id;
+    if ((streams.get(uid) ?? 0) >= 10) return reply.code(429).send({ error: 'Zu viele offene Verbindungen' });
+    streams.set(uid, (streams.get(uid) ?? 0) + 1);
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -271,6 +276,9 @@ export function registerApiRoutes(app: FastifyInstance) {
     req.raw.on('close', () => {
       clearInterval(ping);
       unsubscribe();
+      const n = (streams.get(uid) ?? 1) - 1;
+      if (n > 0) streams.set(uid, n);
+      else streams.delete(uid);
     });
   });
 }

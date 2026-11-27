@@ -179,8 +179,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
     admin.put('/api/admin/m365', async (req) => {
       const b = z
         .object({
-          tenantId: z.string().trim().max(100).optional(),
-          clientId: z.string().trim().max(100).optional(),
+          // GUID or domain (e.g. firma.onmicrosoft.com) – becomes part of Microsoft URLs
+          tenantId: z.string().trim().regex(/^([0-9a-f-]{36}|[a-z0-9][a-z0-9.-]{1,253})?$/i, 'Ungültige Verzeichnis-ID').optional(),
+          clientId: z.string().trim().regex(/^([0-9a-f-]{36})?$/i, 'Ungültige Anwendungs-ID').optional(),
           clientSecret: z.string().max(500).optional(), // empty/missing = keep
           ssoEnabled: z.boolean().optional(),
           ssoLabel: z.string().trim().max(100).optional(),
@@ -188,7 +189,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
           adminRole: z.string().trim().min(1).max(100).optional(),
           userRole: z.string().trim().min(1).max(100).optional(),
           mailEnabled: z.boolean().optional(),
-          mailFrom: z.string().trim().toLowerCase().max(200).optional(),
+          mailFrom: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).optional(),
           conflictMails: z.boolean().optional(),
         })
         .parse(req.body);

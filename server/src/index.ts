@@ -40,14 +40,29 @@ const app = Fastify({
 
 await app.register(helmet, {
   contentSecurityPolicy: {
+    // Only own resources: no inline scripts/styles, no external fonts, styles or form targets
+    useDefaults: false,
     directives: {
+      'default-src': ["'self'"],
+      'script-src': ["'self'"],
+      'script-src-attr': ["'none'"],
+      'style-src': ["'self'"],
       'img-src': ["'self'", 'data:'],
+      'font-src': ["'self'", 'data:'],
       'connect-src': ["'self'"],
-      // Allow the OIDC redirect after login form posts
-      'form-action': ["'self'", 'https:'],
+      'object-src': ["'none'"],
+      'base-uri': ["'self'"],
+      'form-action': ["'self'"],
+      'frame-ancestors': ["'none'"],
+      'upgrade-insecure-requests': [],
     },
   },
   crossOriginEmbedderPolicy: false,
+  frameguard: { action: 'deny' },
+});
+// Browser features Deskwise never uses
+app.addHook('onSend', async (_req, reply) => {
+  reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
 });
 await app.register(compress, { global: true, threshold: 1024 });
 await app.register(cookie, { secret: config.sessionSecret });
@@ -73,7 +88,8 @@ app.addHook('onRequest', async (req, reply) => {
 
 app.setErrorHandler((err, req, reply) => {
   if (err instanceof ZodError) {
-    return reply.code(400).send({ error: 'Ungültige Eingabe', details: err.issues });
+    // Validation details only help during development
+    return reply.code(400).send({ error: 'Ungültige Eingabe', ...(config.isProd ? {} : { details: err.issues }) });
   }
   const status = (err as { statusCode?: number }).statusCode ?? 500;
   if (status >= 500) req.log.error(err);

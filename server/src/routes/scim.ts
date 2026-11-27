@@ -305,12 +305,11 @@ function send(reply: FastifyReply, status: number, body?: unknown) {
 export function registerScimRoutes(app: FastifyInstance) {
   app.register(async (scim) => {
     // Entra sends application/scim+json
-    scim.addContentTypeParser(['application/scim+json'], { parseAs: 'string' }, (_req, body, done) => {
-      try {
-        done(null, body ? JSON.parse(body as string) : {});
-      } catch (err) {
-        done(err as Error, undefined);
-      }
+    // Same parser as for application/json: rejects __proto__ / constructor.prototype keys
+    scim.addContentTypeParser(['application/scim+json'], { parseAs: 'string' }, scim.getDefaultJsonParser('error', 'error'));
+    // Entra sends at most a few requests per second; this only limits abuse
+    scim.addHook('onRoute', (route) => {
+      route.config = { ...(route.config ?? {}), rateLimit: { max: 600, timeWindow: '1 minute' } } as typeof route.config;
     });
 
     // SCIM_DEBUG=true logs every SCIM request (method, path, body – never the token) for troubleshooting
@@ -332,6 +331,11 @@ export function registerScimRoutes(app: FastifyInstance) {
     scim.setErrorHandler((err, req, reply) => {
       if (err instanceof ScimError) {
         return send(reply, err.status, { schemas: [S_ERROR], status: String(err.status), scimType: err.scimType, detail: err.message });
+      }
+      // e.g. invalid JSON or forbidden __proto__ keys from the body parser, rate limit
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status && status < 500) {
+        return send(reply, status, { schemas: [S_ERROR], status: String(status), scimType: status === 400 ? 'invalidSyntax' : undefined, detail: 'Ungültige Anfrage' });
       }
       req.log.error(err);
       return send(reply, 500, { schemas: [S_ERROR], status: '500', detail: 'Interner Fehler' });

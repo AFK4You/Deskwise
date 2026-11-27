@@ -64,6 +64,8 @@ export function registerHttpsGuard(app: FastifyInstance): void {
       .code(400)
       .header('content-type', 'text/html; charset=utf-8')
       .header('cache-control', 'no-store')
+      // the page has its own inline styles and nothing else
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
       .send(errorPage());
   });
 }
