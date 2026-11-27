@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
-import { createSession, destroySession, verifyPassword } from '../auth.js';
+import { createSession, destroySession, hashPassword, loginFailed, loginLockedFor, loginSucceeded, needsRehash, verifyPassword } from '../auth.js';
 import { localAuthMode } from '../oidc.js';
 import { ssoConfig } from '../settings.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
@@ -50,11 +50,26 @@ export function registerApiRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const mode = await localAuthMode();
       if (mode === 'off') return reply.code(404).send({ error: 'Lokale Anmeldung deaktiviert' });
-      const body = z.object({ email: z.string(), password: z.string() }).parse(req.body);
+      const body = z.object({ email: z.string().max(320), password: z.string().max(1024) }).parse(req.body);
+      const email = body.email.trim().toLowerCase();
+      const locked = loginLockedFor(email);
+      if (locked) {
+        return reply
+          .code(429)
+          .send({ error: `Zu viele Fehlversuche – bitte in ${Math.ceil(locked / 60000)} Minuten erneut versuchen.` });
+      }
       const [user] = await sql<{ id: number; password_hash: string | null; role: string }[]>`
-        select id, password_hash, role from users where email = ${body.email.trim().toLowerCase()} and active`;
+        select id, password_hash, role from users where email = ${email} and active`;
       const ok = await verifyPassword(body.password, user?.password_hash ?? null);
-      if (!user || !ok) return reply.code(401).send({ error: 'E-Mail oder Passwort falsch' });
+      if (!user || !ok) {
+        loginFailed(email);
+        req.log.warn({ email, ip: req.ip }, 'login failed');
+        return reply.code(401).send({ error: 'E-Mail oder Passwort falsch' });
+      }
+      loginSucceeded(email);
+      if (needsRehash(user.password_hash)) {
+        await sql`update users set password_hash = ${await hashPassword(body.password)} where id = ${user.id}`;
+      }
       // While SSO is active, local passwords are only an emergency access for admins
       if (mode === 'admins' && user.role !== 'admin') {
         return reply.code(403).send({ error: 'Bitte mit dem Microsoft-Konto anmelden.' });

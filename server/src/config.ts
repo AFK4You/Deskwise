@@ -9,14 +9,28 @@ function list(v: string | undefined): string[] {
 
 const publicUrl = (env.PUBLIC_URL ?? `http://localhost:${env.PORT ?? 3000}`).replace(/\/$/, '');
 
-if (isProd && !env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET must be set in production');
+if (isProd && (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32)) {
+  throw new Error('SESSION_SECRET must be set to at least 32 characters in production (e.g. openssl rand -hex 32)');
+}
+
+/**
+ * Which X-Forwarded-* hops to trust (client IP for rate limits, protocol for the HTTPS check).
+ * Default 1 = exactly one reverse proxy (Caddy, Azure ingress): the client cannot fake its IP by
+ * sending its own X-Forwarded-For. "false" when the app is reachable without a proxy.
+ */
+function trustProxy(v: string | undefined): boolean | ((addr: string, hop: number) => boolean) {
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  const n = v ? Number(v) : 1;
+  const hops = Number.isInteger(n) && n >= 0 ? n : 1;
+  return (_addr, hop) => hop < hops; // trust the nearest `hops` proxies
 }
 
 export const config = {
   isProd,
   port: Number(env.PORT ?? 3000),
   host: env.HOST ?? '0.0.0.0',
+  trustProxy: trustProxy(env.TRUST_PROXY),
   logLevel: env.LOG_LEVEL ?? 'info',
   databaseUrl: env.DATABASE_URL ?? 'postgres://postgres@localhost:5432/deskwise',
   databaseSsl: env.DATABASE_SSL === 'true',

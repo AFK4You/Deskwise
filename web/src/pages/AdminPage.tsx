@@ -178,7 +178,7 @@ function UsersTab({ me }: { me: Me }) {
                 autoComplete="new-password"
                 value={edit.password ?? ''}
                 onChange={(e) => setEdit({ ...edit, password: e.target.value })}
-                placeholder="mind. 8 Zeichen"
+                placeholder="mind. 10 Zeichen"
               />
             </Field>
             <label className={`flex items-start gap-2 text-sm ${edit.scim ? 'opacity-60' : ''}`}>

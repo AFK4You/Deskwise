@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
-import { hashPassword } from '../auth.js';
+import { hashPassword, revokeSessions } from '../auth.js';
 import { DATE_RE, addDays as addDaysLocal, today } from '../dates.js';
 import { materialize, promoteWaiting } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
@@ -49,7 +49,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       defaultDeskId: z.number().int().positive().nullable().optional(),
       // no .default() here: with Zod 4 it would also apply in .partial() and demote admins on every edit
       role: z.enum(['user', 'admin']).optional(),
-      password: z.string().min(8).max(200).optional(),
+      password: z.string().min(10).max(200).optional(),
       active: z.boolean().optional(),
       planning: z.boolean().optional(),
     });
@@ -80,6 +80,8 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.active === true) patch.active = true;
       if (b.password) patch.password_hash = await hashPassword(b.password);
       if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${userId}`;
+      // A new password ends all other sessions of that user (own session stays when admins change their own)
+      if (b.password) await revokeSessions(userId, userId === req.user!.id ? req : undefined);
       if (b.active === false) await deactivateUser(userId);
       return { ok: true };
     });

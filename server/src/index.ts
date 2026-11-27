@@ -33,7 +33,8 @@ const PUBLIC_API = ['/api/health', '/api/config', '/api/auth/', '/api/screen/'];
 
 const app = Fastify({
   logger: { level: config.logLevel },
-  trustProxy: true,
+  trustProxy: config.trustProxy,
+  bodyLimit: 512 * 1024,
   disableRequestLogging: config.isProd,
 });
 
