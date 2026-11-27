@@ -4,3 +4,7 @@ dist/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# Deployment (lokal erzeugt, nie committen)
+/certs/
+.env.bak*

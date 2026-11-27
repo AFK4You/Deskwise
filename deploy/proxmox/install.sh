@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Deskly auf einer frischen Debian-12-VM oder einem Debian-12-LXC (Proxmox) installieren.
-# Aufruf als root:  bash install.sh
-# LXC-Hinweis: Container mit "nesting=1" (Optionen → Features) anlegen, sonst läuft Docker nicht.
+# Deskly auf einem frischen Debian-12/13-LXC oder einer VM (Proxmox) installieren – mit HTTPS
+# über Caddy und eigenem Zertifikat.
+#
+# Repo nach /opt/deskly kopieren/klonen, dann als root:
+#   DESKLY_DOMAIN=deskly.firma.local bash /opt/deskly/deploy/proxmox/install.sh
+#
+# DESKLY_DOMAIN: DNS-Name, unter dem Deskly erreichbar ist (Standard: FQDN des Containers).
+# LXC-Hinweis: Container mit den Features "nesting=1" und "keyctl=1" anlegen, sonst läuft Docker nicht.
 set -euo pipefail
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 DIR=/opt/deskly
-IMAGE=${DESKLY_IMAGE:-ghcr.io/afk4you/deskly:latest}
+DOMAIN=${DESKLY_DOMAIN:-$(hostname -f)}
+IP=$(hostname -I | awk '{print $1}')
 
 if ! command -v docker >/dev/null; then
   echo "==> Docker installieren"
@@ -21,31 +28,46 @@ fi
 
 mkdir -p "$DIR"
 cd "$DIR"
-curl -fsSL https://raw.githubusercontent.com/AFK4You/deskly/main/docker-compose.yml -o docker-compose.yml 2>/dev/null \
-  || echo "Hinweis: docker-compose.yml bitte manuell nach $DIR kopieren (privates Repo)."
+if [ ! -f docker-compose.yml ]; then
+  echo "Fehler: $DIR/docker-compose.yml fehlt – bitte das Repo nach $DIR kopieren." >&2
+  exit 1
+fi
+
+echo "==> HTTPS-Konfiguration (Caddy)"
+for f in Caddyfile docker-compose.override.yml; do
+  [ -f "$f" ] || cp "$HERE/$f" "$f"
+done
+[ -f certs/deskly.crt ] || bash "$HERE/make-cert.sh" "$DOMAIN" "$IP"
 
 if [ ! -f .env ]; then
   echo "==> .env erzeugen"
-  IP=$(hostname -I | awk '{print $1}')
-  cat > .env <<EOF
-PUBLIC_URL=http://${IP}:3000
+  (umask 077; cat > .env <<EOF
+PUBLIC_URL=https://${DOMAIN}
+DOMAIN=${DOMAIN}
+COMPOSE_PROFILES=https
 SESSION_SECRET=$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 16)
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=$(openssl rand -base64 12)
+ADMIN_PASSWORD=$(openssl rand -base64 12 | tr -d '/+=')
 SEED_DEMO=true
 HOLIDAY_STATE=
-DESKLY_IMAGE=${IMAGE}
+DESKLY_IMAGE=${DESKLY_IMAGE:-ghcr.io/afk4you/deskly:latest}
 TZ=Europe/Berlin
 EOF
-  chmod 600 .env
+  )
+fi
+
+echo "==> Image holen oder lokal bauen"
+if ! docker compose pull app 2>/dev/null; then
+  echo "    Registry nicht erreichbar (privates Image?) – baue lokal"
+  sed -i 's#^DESKLY_IMAGE=.*#DESKLY_IMAGE=deskly:local#' .env
+  docker compose build app
 fi
 
 echo "==> Starten"
-docker compose pull app || true
 docker compose up -d
 
 echo
-echo "Deskly läuft auf: $(grep PUBLIC_URL .env | cut -d= -f2)"
-echo "Admin-Login:      $(grep ADMIN_EMAIL .env | cut -d= -f2) / $(grep ADMIN_PASSWORD .env | cut -d= -f2)"
-echo "Update später:    cd $DIR && docker compose pull && docker compose up -d"
+echo "Deskly läuft auf: https://${DOMAIN}  (Port 80 leitet auf HTTPS weiter)"
+echo "Admin-Login:      $(grep '^ADMIN_EMAIL=' .env | cut -d= -f2) / $(grep '^ADMIN_PASSWORD=' .env | cut -d= -f2)"
+echo "Zertifikat:       $DIR/certs/ca.crt auf den Clients als vertrauenswürdig importieren"

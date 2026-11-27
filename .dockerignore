@@ -4,3 +4,7 @@ node_modules
 .git
 .env
 *.log
+certs
+.env.*
+Caddyfile
+docker-compose.override.yml
