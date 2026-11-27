@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Armchair, KeyRound, WifiOff } from 'lucide-react';
 import { dayLong, localToday } from '../lib/dates';
@@ -7,14 +7,9 @@ import { dayLong, localToday } from '../lib/dates';
 // that is entered once and kept in the screen's browser. No user login.
 
 type Slot = 'full' | 'am' | 'pm';
-type Person = { name: string; desk: string | null; slot: Slot };
-type ScreenData = {
-  day: string;
-  holiday: string | null;
-  total: number;
-  rooms: { id: number; name: string; location: string | null; people: Person[] }[];
-  noDesk: Person[];
-};
+type Place = { slot: Slot; room: string | null; desk: string | null };
+type Person = { name: string; slot: Slot; places: Place[] };
+type ScreenData = { day: string; holiday: string | null; total: number; people: Person[] };
 
 const STORAGE_KEY = 'deskly.screenKey';
 const REFRESH_MS = 30_000;
@@ -165,53 +160,70 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
   }, [error, onInvalidKey]);
 
   const offline = Boolean(error) && !(error instanceof InvalidKey);
-  const empty = data && data.total === 0;
+  const people = data?.people ?? [];
+
+  // Auto-fit for the portrait screen: start large and step down (smaller type, then two
+  // columns) until the list fits without scrolling. Restart when the list changes.
+  const mainRef = useRef<HTMLElement>(null);
+  const [level, setLevel] = useState(0);
+  const signature = people.map((p) => `${p.name}${p.places.length}`).join('|');
+  useLayoutEffect(() => setLevel(0), [signature]);
+  useLayoutEffect(() => {
+    const el = mainRef.current;
+    if (el && el.scrollHeight > el.clientHeight + 1 && level < LEVELS.length - 1) setLevel(level + 1);
+  });
+  const L = LEVELS[level];
+
+  // Group by first letter of the name
+  const groups: [string, Person[]][] = [];
+  for (const p of people) {
+    const letter = p.name.charAt(0).toLocaleUpperCase('de');
+    const last = groups[groups.length - 1];
+    if (last && last[0] === letter) last[1].push(p);
+    else groups.push([letter, [p]]);
+  }
 
   return (
-    <div className="flex min-h-screen cursor-none flex-col bg-slate-950 text-slate-100">
-      <header className="flex items-end justify-between gap-6 border-b border-white/10 px-10 py-7">
-        <div>
-          <div className="flex items-center gap-2 text-base font-semibold text-slate-400">
-            <img src="/favicon.svg" alt="" className="h-6 w-6" /> Deskly
-          </div>
-          <h1 className="mt-1 text-4xl font-bold tracking-tight">Heute im Büro</h1>
-          {data && !empty && (
-            <div className="mt-1 text-xl text-slate-400">
-              {data.total} {data.total === 1 ? 'Person' : 'Personen'}
-            </div>
-          )}
+    <div className="flex h-screen cursor-none flex-col overflow-hidden bg-slate-950 text-slate-100">
+      <header className="border-b border-white/10 px-12 pb-8 pt-12">
+        <div className="flex items-center gap-2 text-xl font-semibold text-slate-400">
+          <img src="/favicon.svg" alt="" className="h-7 w-7" /> Deskly
         </div>
-        <div className="text-right">
-          <div className="text-6xl font-bold tabular-nums tracking-tight">{time(now)}</div>
-          <div className="mt-1 text-2xl text-slate-400">{dayLong(day)}</div>
+        <div className="mt-6 text-[9rem] font-bold leading-none tabular-nums tracking-tight">{time(now)}</div>
+        <div className="mt-3 text-4xl text-slate-300">{dayLong(day)}</div>
+        <div className="mt-10 flex items-baseline justify-between gap-4">
+          <h1 className="text-5xl font-bold tracking-tight">Heute im Büro</h1>
+          {data && people.length > 0 && (
+            <span className="text-3xl text-slate-400">
+              {people.length} {people.length === 1 ? 'Person' : 'Personen'}
+            </span>
+          )}
         </div>
       </header>
 
-      <main className="flex-1 px-10 py-8">
+      <main ref={mainRef} className="min-h-0 flex-1 overflow-hidden px-12 py-6">
         {!data ? (
-          <div className="mt-24 text-center text-2xl text-slate-500">{offline ? 'Deskly ist nicht erreichbar …' : 'Lade …'}</div>
-        ) : empty ? (
-          <div className="mt-24 text-center">
-            <div className="text-4xl font-semibold text-slate-300">{data.holiday ? `Feiertag: ${data.holiday}` : 'Heute ist niemand im Büro eingetragen.'}</div>
+          <div className="mt-24 text-center text-3xl text-slate-500">{offline ? 'Deskly ist nicht erreichbar …' : 'Lade …'}</div>
+        ) : people.length === 0 ? (
+          <div className="mt-32 text-center text-4xl font-semibold leading-snug text-slate-300">
+            {data.holiday ? `Feiertag: ${data.holiday}` : 'Heute ist niemand im Büro eingetragen.'}
           </div>
         ) : (
-          <div className="grid gap-6 [grid-template-columns:repeat(auto-fill,minmax(24rem,1fr))]">
-            {data.rooms.map((room) => (
-              <Group key={room.id} title={room.name} subtitle={room.location} people={room.people} />
-            ))}
-            {data.noDesk.length > 0 && <Group title="Ohne festen Platz" people={data.noDesk} muted />}
-          </div>
+          <ul className={L.cols === 2 ? 'columns-2 gap-10' : ''}>
+            {groups.flatMap(([letter, list]) =>
+              list.map((p, i) => <PersonRow key={`${p.name}|${i}`} person={p} letter={i === 0 ? letter : ''} level={L} />),
+            )}
+          </ul>
         )}
       </main>
 
-      <footer className="flex items-center justify-between px-10 pb-5 text-sm text-slate-500">
+      <footer className="flex items-center justify-between px-12 pb-8 text-lg text-slate-500">
         <span className="flex items-center gap-4">
-          <Legend className="bg-amber-400/20 text-amber-200" label="nur Vormittag" />
-          <Legend className="bg-sky-400/20 text-sky-200" label="nur Nachmittag" />
+          <Tag slot="am" /> <Tag slot="pm" />
         </span>
         {offline ? (
           <span className="flex items-center gap-1.5 text-amber-300">
-            <WifiOff size={15} /> Keine Verbindung – Stand {dataUpdatedAt ? time(new Date(dataUpdatedAt)) : '–'}
+            <WifiOff size={18} /> Keine Verbindung – Stand {dataUpdatedAt ? time(new Date(dataUpdatedAt)) : '–'}
           </span>
         ) : (
           dataUpdatedAt > 0 && <span>Aktualisiert {time(new Date(dataUpdatedAt), true)}</span>
@@ -221,37 +233,50 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
   );
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
-  return <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${className}`}>{label}</span>;
+function Tag({ slot, small }: { slot: 'am' | 'pm'; small?: boolean }) {
+  const cls = slot === 'am' ? 'bg-amber-400/20 text-amber-200' : 'bg-sky-400/20 text-sky-200';
+  return (
+    <span className={`whitespace-nowrap rounded-md font-semibold ${small ? 'px-1.5 py-0.5 text-sm' : 'px-2 py-0.5 text-base'} ${cls}`}>
+      {slot === 'am' ? 'Vormittag' : 'Nachmittag'}
+    </span>
+  );
 }
 
-function Group({ title, subtitle, people, muted }: { title: string; subtitle?: string | null; people: Person[]; muted?: boolean }) {
+const LEVELS = [
+  { cols: 1, name: 'text-4xl', row: 'py-4', chip: 'text-2xl px-3 py-1.5', icon: 20, letter: 'w-12 text-3xl', tagSmall: false },
+  { cols: 1, name: 'text-3xl', row: 'py-3', chip: 'text-xl px-2.5 py-1', icon: 18, letter: 'w-10 text-2xl', tagSmall: false },
+  { cols: 1, name: 'text-2xl', row: 'py-2', chip: 'text-lg px-2 py-1', icon: 16, letter: 'w-9 text-xl', tagSmall: true },
+  { cols: 2, name: 'text-2xl', row: 'py-2', chip: 'text-base px-2 py-0.5', icon: 15, letter: 'w-8 text-xl', tagSmall: true },
+  { cols: 2, name: 'text-xl', row: 'py-1.5', chip: 'text-sm px-1.5 py-0.5', icon: 14, letter: 'w-7 text-lg', tagSmall: true },
+  { cols: 2, name: 'text-lg', row: 'py-1', chip: 'text-xs px-1.5 py-0.5', icon: 12, letter: 'w-6 text-base', tagSmall: true },
+] as const;
+
+function PersonRow({ person, letter, level: L }: { person: Person; letter: string; level: (typeof LEVELS)[number] }) {
   return (
-    <section className="rounded-2xl bg-slate-900 ring-1 ring-white/10">
-      <div className="flex items-baseline justify-between gap-3 border-b border-white/10 px-6 py-4">
-        <h2 className={`text-2xl font-semibold ${muted ? 'text-slate-300' : ''}`}>
-          {title}
-          {subtitle && <span className="ml-2 text-base font-normal text-slate-500">{subtitle}</span>}
-        </h2>
-        <span className="text-lg text-slate-500">{people.length}</span>
-      </div>
-      <ul className="divide-y divide-white/5 px-3 py-2">
-        {people.map((p, i) => (
-          <li key={`${p.name}|${p.desk}|${i}`} className="flex items-center gap-4 px-3 py-3">
-            {p.desk ? (
-              <span className="flex h-11 min-w-14 items-center justify-center gap-1 rounded-lg bg-indigo-500/20 px-2 text-lg font-bold text-indigo-200">
-                <Armchair size={16} className="opacity-70" />
-                {p.desk}
-              </span>
-            ) : (
-              <span className="flex h-11 min-w-14 items-center justify-center rounded-lg bg-white/5 text-lg text-slate-500">–</span>
-            )}
-            <span className="flex-1 truncate text-2xl font-medium">{p.name}</span>
-            {p.slot === 'am' && <Legend className="bg-amber-400/20 text-amber-200" label="Vormittag" />}
-            {p.slot === 'pm' && <Legend className="bg-sky-400/20 text-sky-200" label="Nachmittag" />}
-          </li>
+    <li className={`flex break-inside-avoid items-center gap-3 border-b border-white/5 ${L.row}`}>
+      <span className={`shrink-0 font-bold text-indigo-400 ${L.letter}`}>{letter}</span>
+      <span className={`min-w-0 flex-1 truncate font-medium ${L.name}`}>{person.name}</span>
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        {person.places.map((pl, i) => (
+          <span key={i} className="flex items-center gap-2">
+            {pl.slot !== 'full' && <Tag slot={pl.slot} small={L.tagSmall} />}
+            <span
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg font-semibold ${L.chip} ${
+                pl.desk ? 'bg-indigo-500/20 text-indigo-200' : 'bg-white/5 text-slate-400'
+              }`}
+            >
+              {pl.desk ? (
+                <>
+                  <Armchair size={L.icon} className="opacity-70" />
+                  {pl.room} · {pl.desk}
+                </>
+              ) : (
+                'ohne Platz'
+              )}
+            </span>
+          </span>
         ))}
-      </ul>
-    </section>
+      </span>
+    </li>
   );
 }
