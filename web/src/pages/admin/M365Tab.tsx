@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, XCircle, Copy, Mail, LogIn, BellRing, Plug } from 'lucide-react';
+import { CheckCircle2, XCircle, Copy, KeyRound, Mail, LogIn, Users, BellRing, Plug, Trash2, Plus } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Button, Select, Toggle, inputCls } from '../../components/ui';
+import { Button, Modal, Select, Toggle, inputCls } from '../../components/ui';
 import { Field, card } from './shared';
 
 type M365 = {
@@ -20,10 +20,13 @@ type M365 = {
 };
 type Reminder = { enabled: boolean; weekday: number; time: string; week: 'next' | 'current'; lastSentWeek: string | null };
 type Info = { m365: M365; reminder: Reminder; reminderWeek: string; redirectUri: string; scimUrl: string; publicUrl: string; localAuth: boolean };
+type ApiKey = { id: number; name: string; prefix: string; scope: string; created_at: string; last_used_at: string | null };
 type Check = { name: string; ok: boolean; detail: string };
 
 const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dmy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 function Section({ icon, title, children, right }: { icon: ReactNode; title: string; children: ReactNode; right?: ReactNode }) {
@@ -74,12 +77,14 @@ function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' 
 export function M365Tab() {
   const qc = useQueryClient();
   const { data: info } = useQuery({ queryKey: ['admin', 'm365'], queryFn: () => api<Info>('/api/admin/m365') });
+  const { data: keys } = useQuery({ queryKey: ['admin', 'api-keys'], queryFn: () => api<ApiKey[]>('/api/admin/api-keys') });
 
   const [form, setForm] = useState<M365 & { clientSecret: string; domainsText: string; adminsText: string }>();
   const [rem, setRem] = useState<Reminder>();
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null);
   const [checks, setChecks] = useState<Check[] | null>(null);
+  const [newToken, setNewToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (info && !form) {
@@ -124,6 +129,7 @@ export function M365Tab() {
     }).then(() => set({ clientSecret: '', clientSecretSet: form.clientSecretSet || Boolean(form.clientSecret) }));
   const saveReminder = () => api('/api/admin/reminder', { method: 'PUT', body: { enabled: rem.enabled, weekday: rem.weekday, time: rem.time, week: rem.week } });
 
+  const scimKeys = (keys ?? []).filter((k) => k.scope === 'scim');
   const ssoMissing = form.ssoEnabled && (!form.tenantId || !form.clientId || !(form.clientSecretSet || form.clientSecret));
 
   return (
@@ -185,6 +191,59 @@ export function M365Tab() {
           <Note>Solange SSO aktiv ist, können sich nur Administratoren zusätzlich mit lokalem Passwort anmelden (Notzugang, falls Entra nicht erreichbar ist).</Note>
         )}
         {ssoMissing && <Note tone="warn">Für SSO werden Tenant-ID, Client-ID und Client-Secret benötigt.</Note>}
+      </Section>
+
+      <Section icon={<Users size={18} />} title="Benutzer-Provisioning (SCIM)">
+        <p className="text-sm text-slate-500">
+          Entra legt Benutzer automatisch an, aktualisiert Name und Team (Feld <b>Abteilung</b>) und deaktiviert sie, wenn sie die Zuweisung verlieren. Einrichtung in der
+          Unternehmensanwendung unter <b>Bereitstellung → Automatisch</b>.
+        </p>
+        <CopyBox label="Mandanten-URL" value={info.scimUrl} />
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500">Geheimes Token</span>
+            <Button
+              variant="outline"
+              disabled={Boolean(busy)}
+              onClick={() =>
+                run('token', async () => {
+                  const r = await api<{ key: string }>('/api/admin/api-keys', { method: 'POST', body: { name: 'Entra SCIM', scope: 'scim' } });
+                  setNewToken(r.key);
+                })
+              }
+            >
+              <Plus size={14} /> Token erzeugen
+            </Button>
+          </div>
+          <div className="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
+            {scimKeys.map((k) => (
+              <div key={k.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+                <KeyRound size={14} className="text-slate-400" />
+                <code className="text-xs">{k.prefix}…</code>
+                <span className="flex-1 truncate text-xs text-slate-500">
+                  erstellt {dateTime(k.created_at)} · {k.last_used_at ? `zuletzt von Entra benutzt ${dateTime(k.last_used_at)}` : 'noch nicht benutzt'}
+                </span>
+                <Button
+                  variant="danger"
+                  title="Token löschen"
+                  onClick={() =>
+                    confirm('SCIM-Token löschen? Entra kann danach keine Benutzer mehr übertragen.') &&
+                    run('del', async () => {
+                      await api(`/api/admin/api-keys/${k.id}`, { method: 'DELETE' });
+                    })
+                  }
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </div>
+            ))}
+            {!scimKeys.length && <div className="px-3 py-2 text-sm text-slate-400">Noch kein Token.</div>}
+          </div>
+        </div>
+        <Note tone="warn">
+          Der Entra-Bereitstellungsdienst ruft Deskly aus dem Internet auf: Deskly muss unter <b>{info.publicUrl}</b> öffentlich per HTTPS mit einem gültigen (nicht
+          selbstsignierten) Zertifikat erreichbar sein.
+        </Note>
       </Section>
 
       <Section icon={<Mail size={18} />} title="E-Mail über Microsoft 365" right={<Toggle checked={form.mailEnabled} onChange={(v) => set({ mailEnabled: v })} label="aktiv" />}>
@@ -272,6 +331,14 @@ export function M365Tab() {
         </div>
       </Section>
 
+      {newToken && (
+        <Modal title="SCIM-Token" onClose={() => setNewToken(null)} footer={<Button onClick={() => setNewToken(null)}>Fertig</Button>}>
+          <p className="mb-3 text-sm text-slate-600">
+            Das Token wird <b>nur jetzt</b> angezeigt. In Entra unter Bereitstellung → Administratoranmeldeinformationen als <b>Geheimes Token</b> eintragen.
+          </p>
+          <CopyBox label="Geheimes Token" value={newToken} />
+        </Modal>
+      )}
     </div>
   );
 }

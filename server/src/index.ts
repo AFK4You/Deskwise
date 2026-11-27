@@ -16,6 +16,7 @@ import { registerHttpsGuard } from './https.js';
 import { registerApiRoutes } from './routes/api.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerScreenRoutes } from './routes/screen.js';
+import { registerScimRoutes } from './routes/scim.js';
 import { initEvents } from './events.js';
 import { startRecurringJob } from './recurring.js';
 import { startNotifyJob } from './notify.js';
@@ -79,6 +80,7 @@ registerApiRoutes(app);
 registerOidcRoutes(app);
 registerAdminRoutes(app);
 registerScreenRoutes(app);
+registerScimRoutes(app);
 
 // Serve the built web app (single container deployment)
 const staticDir = config.staticDir ?? fileURLToPath(new URL('../../web/dist/', import.meta.url));

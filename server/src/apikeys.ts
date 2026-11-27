@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { sql } from './db.js';
 
-export type ApiKeyScope = 'screen';
+export type ApiKeyScope = 'screen' | 'scim';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 

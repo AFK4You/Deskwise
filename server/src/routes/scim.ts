@@ -1,0 +1,333 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { sql, isUniqueViolation } from '../db.js';
+import { config } from '../config.js';
+import { verifyApiKey } from '../apikeys.js';
+import { getSettings } from '../settings.js';
+import { deactivateUser } from '../users.js';
+import { publish } from '../events.js';
+
+// SCIM 2.0 (RFC 7643/7644) user provisioning for Microsoft Entra ID.
+//   Tenant URL:   https://<deskly>/scim/v2
+//   Secret token: API key with scope "scim" (Verwaltung → Microsoft 365)
+// Users are matched by userName (UPN) / e-mail, externalId (recommended: Entra objectId)
+// is stored and also used to link SSO logins. Deleting a user only deactivates it.
+// The enterprise extension's "department" becomes the Deskly team.
+
+const BASE = '/scim/v2';
+const S_USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
+const S_ENTERPRISE = 'urn:ietf:params:scim:schemas:extension:enterprise:2.0:User';
+const S_LIST = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
+const S_PATCH = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
+const S_ERROR = 'urn:ietf:params:scim:api:messages:2.0:Error';
+
+type Row = {
+  id: number;
+  email: string;
+  name: string;
+  upn: string | null;
+  external_id: string | null;
+  active: boolean;
+  team: string | null;
+  created_at: Date;
+};
+
+/** The fields Deskly keeps from a SCIM user. undefined = not part of the request. */
+type Fields = {
+  userName?: string;
+  email?: string;
+  name?: string;
+  givenName?: string;
+  familyName?: string;
+  externalId?: string | null;
+  active?: boolean;
+  department?: string | null;
+};
+
+class ScimError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public scimType?: string,
+  ) {
+    super(message);
+  }
+}
+
+const select = sql`
+  select u.id, u.email, u.name, u.upn, u.external_id, u.active, t.name as team, u.created_at
+  from users u left join teams t on t.id = u.team_id`;
+
+function toScim(u: Row) {
+  return {
+    schemas: [S_USER, S_ENTERPRISE],
+    id: String(u.id),
+    externalId: u.external_id ?? undefined,
+    userName: u.upn ?? u.email,
+    displayName: u.name,
+    name: { formatted: u.name },
+    active: u.active,
+    emails: [{ value: u.email, type: 'work', primary: true }],
+    [S_ENTERPRISE]: { department: u.team ?? undefined },
+    meta: {
+      resourceType: 'User',
+      created: new Date(u.created_at).toISOString(),
+      location: `${config.publicUrl}${BASE}/Users/${u.id}`,
+    },
+  };
+}
+
+const bool = (v: unknown) => (typeof v === 'string' ? v.toLowerCase() === 'true' : Boolean(v));
+const str = (v: unknown) => (v === null || v === undefined ? undefined : String(v).trim());
+
+function workEmail(emails: unknown): string | undefined {
+  if (!Array.isArray(emails)) return undefined;
+  const e = emails.find((x) => x?.primary === true || x?.primary === 'True') ?? emails.find((x) => x?.type === 'work') ?? emails[0];
+  return str(e?.value);
+}
+
+/** Full resource (POST/PUT) → fields */
+function fromResource(body: Record<string, unknown>): Fields {
+  const name = (body.name ?? {}) as Record<string, unknown>;
+  const ent = (body[S_ENTERPRISE] ?? {}) as Record<string, unknown>;
+  return {
+    userName: str(body.userName),
+    email: workEmail(body.emails),
+    name: str(body.displayName) ?? str(name.formatted),
+    givenName: str(name.givenName),
+    familyName: str(name.familyName),
+    externalId: str(body.externalId) ?? null,
+    active: body.active === undefined ? true : bool(body.active),
+    department: str(ent.department) ?? null,
+  };
+}
+
+/** Applies one PATCH path/value to the field set (Entra sends e.g. path "active", value "False"). */
+function applyPath(f: Fields, path: string, value: unknown, remove: boolean) {
+  const p = path.trim();
+  const lower = p.toLowerCase();
+  const v = remove ? null : value;
+  if (lower === 'username') f.userName = str(v);
+  else if (lower === 'displayname' || lower === 'name.formatted') f.name = str(v);
+  else if (lower === 'name.givenname') f.givenName = str(v) ?? '';
+  else if (lower === 'name.familyname') f.familyName = str(v) ?? '';
+  else if (lower === 'externalid') f.externalId = str(v) ?? null;
+  else if (lower === 'active') f.active = remove ? false : bool(v);
+  else if (lower.startsWith('emails')) f.email = Array.isArray(v) ? workEmail(v) : str(v);
+  else if (lower === `${S_ENTERPRISE}:department`.toLowerCase()) f.department = str(v) ?? null;
+  else if (lower === S_ENTERPRISE.toLowerCase() && v && typeof v === 'object') {
+    const d = (v as Record<string, unknown>).department;
+    if (d !== undefined) f.department = str(d) ?? null;
+  }
+  // other attributes (phone numbers, addresses, ...) are not used by Deskly
+}
+
+function fromPatch(body: Record<string, unknown>): Fields {
+  const ops = body.Operations;
+  if (!Array.isArray(ops)) throw new ScimError(400, 'Operations fehlt', 'invalidSyntax');
+  const f: Fields = {};
+  for (const op of ops) {
+    const kind = String(op?.op ?? '').toLowerCase();
+    if (!['add', 'replace', 'remove'].includes(kind)) throw new ScimError(400, `Unbekannte Operation ${op?.op}`, 'invalidSyntax');
+    if (op.path) applyPath(f, String(op.path), op.value, kind === 'remove');
+    else if (op.value && typeof op.value === 'object') {
+      for (const [k, v] of Object.entries(op.value as Record<string, unknown>)) {
+        if (k === 'name' && v && typeof v === 'object') {
+          for (const [nk, nv] of Object.entries(v as Record<string, unknown>)) applyPath(f, `name.${nk}`, nv, false);
+        } else applyPath(f, k, v, false);
+      }
+    }
+  }
+  return f;
+}
+
+async function teamId(department: string | null | undefined): Promise<number | null | undefined> {
+  if (department === undefined) return undefined;
+  if (!department) return null;
+  const [t] = await sql<{ id: number }[]>`
+    insert into teams (name) values (${department})
+    on conflict (name) do update set name = excluded.name returning id`;
+  return t.id;
+}
+
+async function load(id: number): Promise<Row> {
+  const [u] = await sql<Row[]>`${select} where u.id = ${id}`;
+  if (!u) throw new ScimError(404, `User ${id} nicht gefunden`);
+  return u;
+}
+
+function displayName(f: Fields, fallback: string) {
+  return f.name || [f.givenName, f.familyName].filter(Boolean).join(' ') || fallback;
+}
+
+async function createUser(f: Fields): Promise<Row> {
+  const upn = f.userName?.toLowerCase();
+  const email = (f.email ?? (upn?.includes('@') ? upn : undefined))?.toLowerCase();
+  if (!upn || !email) throw new ScimError(400, 'userName bzw. E-Mail fehlt', 'invalidValue');
+
+  // An existing user (e.g. created by an SSO login or by hand) is taken over instead of duplicated
+  const [existing] = await sql<{ id: number; external_id: string | null }[]>`
+    select id, external_id from users
+    where lower(email) in ${sql([email, upn])} or lower(upn) in ${sql([email, upn])}
+    order by id limit 1`;
+  if (existing) {
+    if (existing.external_id && f.externalId && existing.external_id !== f.externalId) {
+      throw new ScimError(409, 'Benutzer existiert bereits', 'uniqueness');
+    }
+    await updateUser(existing.id, { ...f, active: f.active ?? true });
+    return load(existing.id);
+  }
+
+  const m = await getSettings('m365');
+  const role = m.adminEmails.includes(email) || m.adminEmails.includes(upn) ? 'admin' : 'user';
+  try {
+    const [u] = await sql<{ id: number }[]>`
+      insert into users (email, name, upn, external_id, team_id, role, active)
+      values (${email}, ${displayName(f, email)}, ${upn}, ${f.externalId ?? null}, ${(await teamId(f.department)) ?? null},
+              ${role}, ${f.active ?? true})
+      returning id`;
+    return load(u.id);
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new ScimError(409, 'Benutzer existiert bereits', 'uniqueness');
+    throw err;
+  }
+}
+
+async function updateUser(id: number, f: Fields) {
+  const [cur] = await sql<{ name: string; active: boolean }[]>`select name, active from users where id = ${id}`;
+  if (!cur) throw new ScimError(404, `User ${id} nicht gefunden`);
+  const patch: Record<string, unknown> = {};
+  if (f.userName) patch.upn = f.userName.toLowerCase();
+  if (f.email) patch.email = f.email.toLowerCase();
+  if (f.name !== undefined || f.givenName !== undefined || f.familyName !== undefined) {
+    const n = displayName(f, '');
+    if (n) patch.name = n;
+  }
+  if (f.externalId !== undefined) patch.external_id = f.externalId;
+  const team = await teamId(f.department);
+  if (team !== undefined) patch.team_id = team;
+  if (f.active === true) patch.active = true;
+  try {
+    if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${id}`;
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new ScimError(409, 'E-Mail bzw. externalId wird schon verwendet', 'uniqueness');
+    throw err;
+  }
+  if (f.active === false && cur.active) await deactivateUser(id);
+}
+
+/** Supports the filters Entra uses: attr eq "value" for userName, externalId, emails, id */
+async function list(filter: string | undefined, startIndex: number, count: number) {
+  let where = sql`true`;
+  if (filter) {
+    const m = /^\s*([\w.:\[\]" ]+?)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$/i.exec(filter);
+    if (!m) throw new ScimError(400, `Filter nicht unterstützt: ${filter}`, 'invalidFilter');
+    const attr = m[1].toLowerCase();
+    const value = m[2].replace(/\\(.)/g, '$1');
+    const v = value.toLowerCase();
+    if (attr === 'username') where = sql`(lower(u.upn) = ${v} or (u.upn is null and lower(u.email) = ${v}))`;
+    else if (attr === 'externalid') where = sql`u.external_id = ${value}`;
+    else if (attr.startsWith('emails')) where = sql`lower(u.email) = ${v}`;
+    else if (attr === 'id') where = /^\d+$/.test(value) ? sql`u.id = ${Number(value)}` : sql`false`;
+    else throw new ScimError(400, `Filter-Attribut nicht unterstützt: ${m[1]}`, 'invalidFilter');
+  }
+  const [{ total }] = await sql<{ total: number }[]>`select count(*)::int as total from users u where ${where}`;
+  const rows = await sql<Row[]>`${select} where ${where} order by u.id offset ${startIndex - 1} limit ${count}`;
+  return { schemas: [S_LIST], totalResults: total, startIndex, itemsPerPage: rows.length, Resources: rows.map(toScim) };
+}
+
+function send(reply: FastifyReply, status: number, body?: unknown) {
+  reply.code(status).header('content-type', 'application/scim+json; charset=utf-8');
+  return status === 204 ? reply.send() : reply.send(body);
+}
+
+export function registerScimRoutes(app: FastifyInstance) {
+  app.register(async (scim) => {
+    // Entra sends application/scim+json
+    scim.addContentTypeParser(['application/scim+json'], { parseAs: 'string' }, (_req, body, done) => {
+      try {
+        done(null, body ? JSON.parse(body as string) : {});
+      } catch (err) {
+        done(err as Error, undefined);
+      }
+    });
+
+    scim.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
+      if (!(await verifyApiKey(req, 'scim'))) {
+        return send(reply, 401, { schemas: [S_ERROR], status: '401', detail: 'Ungültiges SCIM-Token' });
+      }
+    });
+
+    scim.setErrorHandler((err, req, reply) => {
+      if (err instanceof ScimError) {
+        return send(reply, err.status, { schemas: [S_ERROR], status: String(err.status), scimType: err.scimType, detail: err.message });
+      }
+      req.log.error(err);
+      return send(reply, 500, { schemas: [S_ERROR], status: '500', detail: 'Interner Fehler' });
+    });
+
+    scim.get(`${BASE}/ServiceProviderConfig`, async (_req, reply) =>
+      send(reply, 200, {
+        schemas: ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
+        patch: { supported: true },
+        bulk: { supported: false, maxOperations: 0, maxPayloadSize: 0 },
+        filter: { supported: true, maxResults: 200 },
+        changePassword: { supported: false },
+        sort: { supported: false },
+        etag: { supported: false },
+        authenticationSchemes: [{ type: 'oauthbearertoken', name: 'Bearer Token', description: 'Deskly SCIM-Token' }],
+      }),
+    );
+
+    scim.get(`${BASE}/Users`, async (req, reply) => {
+      const q = req.query as Record<string, string>;
+      const startIndex = Math.max(1, Number(q.startIndex) || 1);
+      const count = Math.min(200, Math.max(0, Number(q.count ?? 100) || 0));
+      return send(reply, 200, await list(q.filter, startIndex, count));
+    });
+
+    scim.get(`${BASE}/Users/:id`, async (req, reply) => send(reply, 200, toScim(await load(userId(req)))));
+
+    scim.post(`${BASE}/Users`, async (req, reply) => {
+      const u = await createUser(fromResource(req.body as Record<string, unknown>));
+      await publish({ type: 'meta' });
+      return send(reply, 201, toScim(u));
+    });
+
+    scim.put(`${BASE}/Users/:id`, async (req, reply) => {
+      const id = userId(req);
+      await updateUser(id, fromResource(req.body as Record<string, unknown>));
+      await publish({ type: 'meta' });
+      return send(reply, 200, toScim(await load(id)));
+    });
+
+    scim.patch(`${BASE}/Users/:id`, async (req, reply) => {
+      const id = userId(req);
+      const body = req.body as Record<string, unknown>;
+      if (Array.isArray(body.schemas) && !body.schemas.includes(S_PATCH)) throw new ScimError(400, 'PatchOp erwartet', 'invalidSyntax');
+      await updateUser(id, fromPatch(body));
+      await publish({ type: 'meta' });
+      return send(reply, 200, toScim(await load(id)));
+    });
+
+    // Deskly keeps history (bookings), so "delete" deactivates the user
+    scim.delete(`${BASE}/Users/:id`, async (req, reply) => {
+      const id = userId(req);
+      await load(id);
+      await deactivateUser(id);
+      await publish({ type: 'meta' });
+      return send(reply, 204);
+    });
+
+    // Group provisioning is not used (teams come from the department attribute)
+    scim.get(`${BASE}/Groups`, async (req, reply) => {
+      const q = req.query as Record<string, string>;
+      return send(reply, 200, { schemas: [S_LIST], totalResults: 0, startIndex: Number(q.startIndex) || 1, itemsPerPage: 0, Resources: [] });
+    });
+  });
+}
+
+function userId(req: FastifyRequest): number {
+  const id = Number((req.params as { id: string }).id);
+  if (!Number.isInteger(id) || id <= 0) throw new ScimError(404, 'User nicht gefunden');
+  return id;
+}

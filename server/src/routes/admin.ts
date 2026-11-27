@@ -7,6 +7,7 @@ import { materialize, promoteWaiting } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
+import { deactivateUser } from '../users.js';
 import { config } from '../config.js';
 import { getSettings, ssoConfig, updateSettings } from '../settings.js';
 import { oidcRedirectUri, testSso } from '../oidc.js';
@@ -37,7 +38,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
     // ---------- Users
     admin.get('/api/admin/users', async () =>
       sql`select id, email, name, team_id, default_desk_id, role, active, (password_hash is not null) as has_password,
-                 (oidc_sub is not null) as has_sso
+                 (oidc_sub is not null) as has_sso, (external_id is not null) as scim
           from users order by active desc, name`,
     );
 
@@ -73,10 +74,10 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.teamId !== undefined) patch.team_id = b.teamId;
       if (b.defaultDeskId !== undefined) patch.default_desk_id = b.defaultDeskId;
       if (b.role !== undefined) patch.role = b.role;
-      if (b.active !== undefined) patch.active = b.active;
+      if (b.active === true) patch.active = true;
       if (b.password) patch.password_hash = await hashPassword(b.password);
       if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${userId}`;
-      if (b.active === false) await sql`delete from sessions where user_id = ${userId}`;
+      if (b.active === false) await deactivateUser(userId);
       return { ok: true };
     });
 
@@ -150,9 +151,9 @@ export function registerAdminRoutes(app: FastifyInstance) {
           from api_keys k left join users u on u.id = k.created_by order by k.created_at desc`,
     );
     admin.post('/api/admin/api-keys', async (req) => {
-      const b = z.object({ name: optText }).parse(req.body);
+      const b = z.object({ name: optText, scope: z.enum(['screen', 'scim']).default('screen') }).parse(req.body);
       // The plain key is only part of this response.
-      return createApiKey(b.name, 'screen', req.user!.id);
+      return createApiKey(b.name, b.scope, req.user!.id);
     });
 
     // ---------- Microsoft 365 (SSO, SCIM, mail) and reminder settings

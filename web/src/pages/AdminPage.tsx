@@ -19,6 +19,7 @@ type AdminUser = {
   active: boolean;
   has_password: boolean;
   has_sso: boolean;
+  scim: boolean;
 };
 
 const TABS = [
@@ -101,6 +102,7 @@ function UsersTab({ me }: { me: Me }) {
               </div>
               <div className="truncate text-xs text-slate-500">
                 {u.email}
+                {u.scim && ' · Entra (SCIM)'}
                 {u.has_sso && ' · SSO'}
                 {u.has_password && ' · Passwort'}
                 {u.default_desk_id && deskLabels.get(u.default_desk_id) && ` · Stammplatz ${deskLabels.get(u.default_desk_id)!.room} · ${deskLabels.get(u.default_desk_id)!.desk}`}
@@ -421,6 +423,8 @@ function ApiKeysTab() {
   const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const screenUrl = `${window.location.origin}/screen`;
+  // SCIM tokens are managed under "Microsoft 365"
+  const screenKeys = (keys ?? []).filter((k) => k.scope === 'screen');
 
   const copy = async (text: string) => {
     try {
@@ -468,7 +472,7 @@ function ApiKeysTab() {
       </form>
       {mut.error && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
       <div className={`${card} divide-y divide-slate-100`}>
-        {keys?.map((k) => (
+        {screenKeys.map((k) => (
           <div key={k.id} className="flex items-center gap-3 px-4 py-2.5">
             <KeyRound size={16} className="shrink-0 text-slate-400" />
             <div className="min-w-0 flex-1">
@@ -487,7 +491,7 @@ function ApiKeysTab() {
             </Button>
           </div>
         ))}
-        {keys?.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine API-Keys.</div>}
+        {keys && screenKeys.length === 0 && <div className="p-6 text-center text-sm text-slate-400">Noch keine API-Keys.</div>}
       </div>
       {created && (
         <Modal
