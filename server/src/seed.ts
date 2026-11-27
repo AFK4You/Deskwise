@@ -4,9 +4,13 @@ import { hashPassword } from './auth.js';
 import { germanHolidays } from './holidays.js';
 import { addDays, isoWeekday, mondayOf, today } from './dates.js';
 
+/**
+ * First admin from ADMIN_EMAIL / ADMIN_PASSWORD – only while there is no admin at all.
+ * Afterwards the variables are ignored (e.g. when the admin changed the e-mail address).
+ */
 export async function ensureAdmin(log: (msg: string) => void) {
   if (!config.adminEmail || !config.adminPassword) return;
-  const [existing] = await sql`select id from users where email = ${config.adminEmail}`;
+  const [existing] = await sql`select id from users where role = 'admin' or email = ${config.adminEmail} limit 1`;
   if (existing) return;
   await sql`insert into users (email, name, role, password_hash)
             values (${config.adminEmail}, 'Administrator', 'admin', ${await hashPassword(config.adminPassword)})`;
