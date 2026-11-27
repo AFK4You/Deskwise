@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, XCircle, Copy, KeyRound, Mail, LogIn, Users, BellRing, Plug, Trash2, Plus } from 'lucide-react';
+import { CheckCircle2, XCircle, KeyRound, Mail, LogIn, Users, BellRing, Plug, Trash2, Plus } from 'lucide-react';
 import { api } from '../../lib/api';
-import { Button, Modal, Select, Toggle, inputCls } from '../../components/ui';
+import { Button, CopyField, Modal, Select, Toggle, inputCls } from '../../components/ui';
+import { dateTime } from '../../lib/dates';
 import { Field, card } from './shared';
 
 type M365 = {
@@ -25,8 +26,6 @@ type Check = { name: string; ok: boolean; detail: string };
 
 const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const list = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
-const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dmy = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 
 function Section({ icon, title, children, right }: { icon: ReactNode; title: string; children: ReactNode; right?: ReactNode }) {
@@ -39,33 +38,6 @@ function Section({ icon, title, children, right }: { icon: ReactNode; title: str
       </div>
       <div className="space-y-3">{children}</div>
     </section>
-  );
-}
-
-function CopyBox({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div>
-      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
-      <div className="flex gap-2">
-        <input className={`${inputCls} font-mono text-xs`} readOnly value={value} onFocus={(e) => e.target.select()} />
-        <Button
-          variant="outline"
-          className="shrink-0"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(value);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            } catch {
-              /* select manually */
-            }
-          }}
-        >
-          <Copy size={14} /> {copied ? 'Kopiert' : 'Kopieren'}
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -174,7 +146,7 @@ export function M365Tab() {
       </Section>
 
       <Section icon={<LogIn size={18} />} title="Anmeldung mit Microsoft (SSO)" right={<Toggle checked={form.ssoEnabled} onChange={(v) => set({ ssoEnabled: v })} label="aktiv" />}>
-        <CopyBox label="Umleitungs-URI (in der App-Registrierung unter „Authentifizierung → Web“ eintragen)" value={info.redirectUri} />
+        <CopyField label="Umleitungs-URI (in der App-Registrierung unter „Authentifizierung → Web“ eintragen)" value={info.redirectUri} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Text des Anmelde-Buttons">
             <input className={inputCls} value={form.ssoLabel} onChange={(e) => set({ ssoLabel: e.target.value })} />
@@ -207,7 +179,7 @@ export function M365Tab() {
           Entra legt Benutzer automatisch an, aktualisiert Name und Team (Feld <b>Abteilung</b>) und deaktiviert sie, wenn sie die Zuweisung verlieren. Einrichtung in der
           Unternehmensanwendung unter <b>Bereitstellung → Automatisch</b>.
         </p>
-        <CopyBox label="Mandanten-URL" value={info.scimUrl} />
+        <CopyField label="Mandanten-URL" value={info.scimUrl} />
         <div>
           <div className="mb-1 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Geheimes Token</span>
@@ -345,7 +317,7 @@ export function M365Tab() {
           <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
             Das Token wird <b>nur jetzt</b> angezeigt. In Entra unter Bereitstellung → Administratoranmeldeinformationen als <b>Geheimes Token</b> eintragen.
           </p>
-          <CopyBox label="Geheimes Token" value={newToken} />
+          <CopyField label="Geheimes Token" value={newToken} />
         </Modal>
       )}
     </div>

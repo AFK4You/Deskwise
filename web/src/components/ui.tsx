@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { X, Copy } from 'lucide-react';
 
 export function Modal({
   title,
@@ -97,6 +97,31 @@ export function Toast({ message, kind = 'info', onDone }: { message: string; kin
     <div className="fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 px-4">
       <div className={`rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${kind === 'error' ? 'bg-rose-600' : 'bg-slate-900 dark:bg-slate-700'}`}>
         {message}
+      </div>
+    </div>
+  );
+}
+
+/** Read-only text with a copy button (keys, tokens, URLs). */
+export function CopyField({ label, value }: { label?: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable: the text can still be selected */
+    }
+  };
+  return (
+    <div>
+      {label && <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>}
+      <div className="flex gap-2">
+        <input className={`${inputCls} font-mono text-xs`} readOnly value={value} onFocus={(e) => e.target.select()} />
+        <Button variant="outline" className="shrink-0" onClick={copy}>
+          <Copy size={14} /> {copied ? 'Kopiert' : 'Kopieren'}
+        </Button>
       </div>
     </div>
   );

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Trash2, Pencil, Wand2, KeyRound, Copy, Monitor } from 'lucide-react';
+import { Plus, Trash2, Pencil, Wand2, KeyRound, Monitor } from 'lucide-react';
 import { api, type Me } from '../lib/api';
 import { useDeskLabels, useMeta } from '../lib/queries';
 import { DeskSelect } from '../components/DeskSelect';
-import { dayLong } from '../lib/dates';
-import { Button, Modal, Select, Toast, inputCls } from '../components/ui';
+import { dateTime, dayLong } from '../lib/dates';
+import { Button, CopyField, Modal, Select, Toast, inputCls } from '../components/ui';
 import { Field, card, useAdminMutation } from './admin/shared';
 import { M365Tab } from './admin/M365Tab';
 
@@ -432,28 +432,14 @@ function HolidaysTab() {
 
 type ApiKey = { id: number; name: string; prefix: string; scope: string; created_at: string; last_used_at: string | null; created_by: string | null };
 
-const dateTime = (iso: string) =>
-  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
 function ApiKeysTab() {
   const { data: keys } = useQuery({ queryKey: ['admin', 'api-keys'], queryFn: () => api<ApiKey[]>('/api/admin/api-keys') });
   const mut = useAdminMutation();
   const [name, setName] = useState('');
   const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
-  const [copied, setCopied] = useState(false);
   const screenUrl = `${window.location.origin}/screen`;
   // SCIM tokens are managed under "Microsoft 365"
   const screenKeys = (keys ?? []).filter((k) => k.scope === 'screen');
-
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* clipboard unavailable: user can select the text */
-    }
-  };
 
   return (
     <>
@@ -521,12 +507,7 @@ function ApiKeysTab() {
           <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
             Der Key wird <b>nur jetzt</b> angezeigt. Am Screen unter <code className="rounded bg-slate-100 dark:bg-slate-800 px-1">{screenUrl}</code> eingeben.
           </p>
-          <div className="flex gap-2">
-            <input className={`${inputCls} font-mono`} readOnly value={created.key} onFocus={(e) => e.target.select()} />
-            <Button variant="outline" onClick={() => copy(created.key)}>
-              <Copy size={15} /> {copied ? 'Kopiert' : 'Kopieren'}
-            </Button>
-          </div>
+          <CopyField value={created.key} />
         </Modal>
       )}
     </>

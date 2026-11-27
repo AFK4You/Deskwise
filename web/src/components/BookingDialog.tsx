@@ -75,15 +75,8 @@ export function BookingDialog({
     return hits;
   };
 
-  // Who occupies which desk on the selected days/slots (excluding this user)
-  const occupied = useMemo(() => {
-    const m = new Map<number, string>();
-    for (const [key, name] of othersByDesk) {
-      const [desk, day, slot] = key.split('|');
-      if (days.includes(day) && slotsInScope.includes(slot as Slot)) m.set(Number(desk), name);
-    }
-    return m;
-  }, [othersByDesk, days, slotsInScope.join()]);
+  /** Who has the desk on one of the selected days in the half-day(s) being edited, if anyone. */
+  const occupiedBy = (deskId: number) => takenOn(deskId, slotsInScope)[0]?.name;
 
   // Stammplatz of the person being booked (only if the desk still exists and is active)
   const defaultDeskId = useMemo(() => {
@@ -254,7 +247,7 @@ export function BookingDialog({
             {meta?.rooms.map((room) => {
               const desks = room.desks.filter((d) => d.active);
               if (!desks.length) return null;
-              const free = desks.filter((d) => !occupied.has(d.id)).length;
+              const free = desks.filter((d) => !occupiedBy(d.id)).length;
               return (
                 <div key={room.id}>
                   <div className="mb-1 flex items-baseline justify-between text-xs">
@@ -266,7 +259,7 @@ export function BookingDialog({
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {desks.map((d) => {
-                      const by = occupied.get(d.id);
+                      const by = occupiedBy(d.id);
                       const selected = active.deskId === d.id;
                       return (
                         <button

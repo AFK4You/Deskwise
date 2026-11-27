@@ -4,7 +4,7 @@ import { STATUS } from '../lib/status';
 
 type DeskLabels = Map<number, { room: string; desk: string }>;
 
-export function bookingLabel(b: Booking | undefined, desks: DeskLabels, compact = false) {
+function bookingLabel(b: Booking | undefined, desks: DeskLabels, compact = false) {
   if (!b) return STATUS.unknown.label;
   if (b.status === 'office' && b.desk_id) {
     const d = desks.get(b.desk_id);

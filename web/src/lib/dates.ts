@@ -36,3 +36,7 @@ export const weekdayShort = (d: string) => dayFmt.format(parse(d)).replace('.', 
 export const dayLong = (d: string) => longFmt.format(parse(d));
 export const dayShort = (d: string) => shortFmt.format(parse(d));
 export const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+
+/** "27.11.2026, 14:05" for timestamps from the API */
+export const dateTime = (iso: string) =>
+  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
