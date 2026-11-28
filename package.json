@@ -1,6 +1,8 @@
 {
   "name": "deskwise",
   "private": true,
+  "license": "AGPL-3.0-or-later",
+  "repository": "github:AFK4You/Deskwise",
   "version": "0.1.0",
   "workspaces": ["server", "web"],
   "scripts": {

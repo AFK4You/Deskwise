@@ -53,6 +53,8 @@ export const config = {
   adminPassword: env.ADMIN_PASSWORD,
   seedDemo: env.SEED_DEMO === 'true',
   scimDebug: env.SCIM_DEBUG === 'true',
+  // AGPL-3.0 §13: users of a (modified) network deployment must be able to get its source code
+  sourceUrl: env.SOURCE_URL || 'https://github.com/AFK4You/Deskwise',
   recurringWeeksAhead: Number(env.RECURRING_WEEKS_AHEAD ?? 2),
   holidayState: (env.HOLIDAY_STATE ?? '').toUpperCase(),
 };

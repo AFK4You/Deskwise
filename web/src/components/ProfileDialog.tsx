@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Armchair, Check } from 'lucide-react';
 import { api, type Me } from '../lib/api';
-import { useMeta } from '../lib/queries';
+import { useAppConfig, useMeta } from '../lib/queries';
 import { DeskSelect } from './DeskSelect';
-import { Button, Modal } from './ui';
+import { Button, Modal, SourceNote } from './ui';
 
 export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) {
   const qc = useQueryClient();
   const { data: meta } = useMeta();
+  const { data: appConfig } = useAppConfig();
   const [deskId, setDeskId] = useState<number | null>(me.default_desk_id);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,7 @@ export function ProfileDialog({ me, onClose }: { me: Me; onClose: () => void }) 
           </span>
         </label>
         )}
+        <SourceNote url={appConfig?.sourceUrl} className="border-t border-slate-100 pt-3 dark:border-slate-800" />
       </div>
     </Modal>
   );

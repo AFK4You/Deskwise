@@ -10,6 +10,10 @@ RUN npm run build && npm prune --omit=dev
 
 # ---- runtime
 FROM node:22-alpine
+LABEL org.opencontainers.image.title="Deskwise" \
+      org.opencontainers.image.description="Arbeitsplatz- und Anwesenheitsplanung für hybride Teams" \
+      org.opencontainers.image.source="https://github.com/AFK4You/Deskwise" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 ENV NODE_ENV=production PORT=3000 TZ=Europe/Berlin
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Button, inputCls } from '../components/ui';
+import { Button, SourceNote, inputCls } from '../components/ui';
+import { useAppConfig } from '../lib/queries';
 import { Logo } from '../components/Layout';
 
 const ERRORS: Record<string, string> = {
@@ -17,10 +18,7 @@ const ERRORS: Record<string, string> = {
 
 export function LoginPage() {
   const [params] = useSearchParams();
-  const { data: cfg } = useQuery({
-    queryKey: ['config'],
-    queryFn: () => api<{ localAuth: boolean; localAdminsOnly?: boolean; oidc: { label: string } | null }>('/api/config'),
-  });
+  const { data: cfg } = useAppConfig();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(ERRORS[params.get('error') ?? ''] ?? '');
@@ -100,6 +98,7 @@ export function LoginPage() {
             </Button>
           </form>
         )}
+        <SourceNote url={cfg?.sourceUrl} className="mt-6 text-center" />
       </div>
     </div>
   );

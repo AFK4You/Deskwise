@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
+import { config } from '../config.js';
 import { createSession, destroySession, hashPassword, loginFailed, loginLockedFor, loginSucceeded, needsRehash, verifyPassword } from '../auth.js';
 import { localAuthMode } from '../oidc.js';
 import { ssoConfig } from '../settings.js';
@@ -35,7 +36,12 @@ export function registerApiRoutes(app: FastifyInstance) {
 
   app.get('/api/config', open, async () => {
     const [sso, mode] = await Promise.all([ssoConfig(), localAuthMode()]);
-    return { localAuth: mode !== 'off', localAdminsOnly: mode === 'admins', oidc: sso ? { label: sso.label } : null };
+    return {
+      localAuth: mode !== 'off',
+      localAdminsOnly: mode === 'admins',
+      oidc: sso ? { label: sso.label } : null,
+      sourceUrl: config.sourceUrl,
+    };
   });
 
   app.post(

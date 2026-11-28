@@ -126,3 +126,20 @@ export function CopyField({ label, value }: { label?: string; value: string }) {
     </div>
   );
 }
+
+/** "Deskwise ist freie Software (AGPL-3.0) · Quellcode" – the source offer required by the AGPL. */
+export function SourceNote({ url, className = '' }: { url?: string; className?: string }) {
+  if (!url) return null;
+  return (
+    <p className={`text-xs text-slate-400 dark:text-slate-500 ${className}`}>
+      Deskwise ist freie Software unter der{' '}
+      <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer" className="underline hover:text-slate-600 dark:hover:text-slate-300">
+        AGPL-3.0
+      </a>{' '}
+      ·{' '}
+      <a href={url} target="_blank" rel="noreferrer" className="underline hover:text-slate-600 dark:hover:text-slate-300">
+        Quellcode
+      </a>
+    </p>
+  );
+}

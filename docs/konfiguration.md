@@ -33,6 +33,7 @@ Wird beim Start **nur angelegt, solange es noch keinen Admin gibt**; danach igno
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SCIM_DEBUG` | – | `true` protokolliert jede SCIM-Anfrage (Methode, Pfad, Inhalt – nie das Token) zur Fehlersuche. Enthält personenbezogene Daten, danach wieder entfernen. |
 | `TZ` | `Europe/Berlin` | Zeitzone: bestimmt, was „heute“ ist (Screen, Serien, Erinnerungs-Uhrzeit). |
+| `SOURCE_URL` | `https://github.com/AFK4You/Deskwise` | Link „Quellcode“ auf der Login-Seite und im Profil. Wer Deskwise verändert und betreibt, setzt hier sein eigenes Repository (Pflicht nach AGPL-3.0, Abschnitt 13). |
 
 ## Planung
 

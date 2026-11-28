@@ -14,6 +14,8 @@
 - [Technik und Architektur](#technik-und-architektur)
 - [Sicherheit](#sicherheit)
 - [Entwicklung](#entwicklung)
+- [Mitmachen](#mitmachen)
+- [Lizenz](#lizenz)
 
 ## Funktionen
 
@@ -144,3 +146,32 @@ npm run dev:web     # in einem zweiten Terminal → http://localhost:5173
 ```
 
 Typprüfung und Tests: `npm run typecheck`, `npm test`. Projektstruktur, Migrationen und Konventionen: [docs/entwicklung.md](docs/entwicklung.md).
+
+## Mitmachen
+
+Fehlermeldungen, Ideen und Pull-Requests sind willkommen:
+
+- **Fehler und Wünsche** als [Issue](https://github.com/AFK4You/Deskwise/issues) – bitte mit Schritten zum Nachstellen.
+- **Sicherheitslücken nicht öffentlich**, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+- **Pull-Requests** gegen `main`; vorher `npm run typecheck` und `npm test`. Konventionen: [docs/entwicklung.md](docs/entwicklung.md).
+
+Beiträge werden unter derselben Lizenz (AGPL-3.0-or-later) übernommen.
+
+## Lizenz
+
+Copyright (C) 2026 AFK4You
+
+Deskwise ist freie Software: Du kannst es unter den Bedingungen der **GNU Affero General Public License** in Version 3 oder (nach deiner Wahl) jeder späteren Version weitergeben und/oder verändern – siehe [LICENSE](LICENSE).
+
+Kurz gesagt:
+
+- Nutzen, auch kommerziell und im eigenen Unternehmen, ist frei.
+- Wer Deskwise **verändert** und die veränderte Version anderen **über ein Netzwerk zur Verfügung stellt** (z. B. als gehosteten Dienst), muss deren Nutzern den Quellcode der veränderten Version anbieten. Deskwise zeigt dafür auf der Login-Seite und im Profil einen Link „Quellcode“ an – bei einer veränderten Version `SOURCE_URL` auf das eigene Repository setzen.
+- Weitergaben müssen ebenfalls unter der AGPL stehen.
+
+Die mitgelieferten Abhängigkeiten stehen unter freizügigen Lizenzen (MIT, ISC, BSD, BlueOak, Unlicense).
+
+### Entstehung
+
+Deskwise wurde mit Unterstützung von **Claude (Anthropic)** entwickelt; die Commits sind entsprechend mit `Co-Authored-By: Claude` gekennzeichnet. Anforderungen, Entscheidungen, Tests im Betrieb und Abnahme stammen vom Projektinhaber.
+

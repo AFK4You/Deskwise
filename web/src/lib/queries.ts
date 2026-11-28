@@ -141,3 +141,10 @@ export function useDeleteBookings() {
     },
   });
 }
+
+export type AppConfig = { localAuth: boolean; localAdminsOnly?: boolean; oidc: { label: string } | null; sourceUrl: string };
+
+/** Public app configuration (login options, link to the source code). */
+export function useAppConfig() {
+  return useQuery({ queryKey: ['config'], queryFn: () => api<AppConfig>('/api/config'), staleTime: Infinity });
+}
