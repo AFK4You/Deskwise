@@ -1,4 +1,7 @@
-# Automatic pull requests for security and version updates
+# Automatic pull requests for security fixes and compatible updates.
+# Major versions (e.g. Tailwind 4, Vite 8, Node 26) usually need code changes, so Dependabot
+# does not propose them – they are upgraded deliberately and tested. Security updates for
+# known vulnerabilities still arrive regardless of these rules (Dependabot security updates).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,11 +11,23 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
