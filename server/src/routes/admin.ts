@@ -8,6 +8,7 @@ import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
 import { deactivateUser } from '../users.js';
+import { retentionPreview, runRetention } from '../retention.js';
 import { config } from '../config.js';
 import { entraIssuer, getSettings, ssoConfig, updateSettings } from '../settings.js';
 import { oidcRedirectUri, testIssuer } from '../oidc.js';
@@ -37,7 +38,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
     // ---------- Users
     admin.get('/api/admin/users', async () =>
-      sql`select id, email, name, team_id, default_desk_id, role, planning, active, (password_hash is not null) as has_password,
+      sql`select id, email, name, team_id, default_desk_id, role, planning, active, deactivated_at, (password_hash is not null) as has_password,
                  (oidc_sub is not null) as has_sso, (external_id is not null) as scim
           from users order by active desc, name`,
     );
@@ -77,7 +78,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.defaultDeskId !== undefined) patch.default_desk_id = b.defaultDeskId;
       if (b.role !== undefined) patch.role = b.role;
       if (b.planning !== undefined) patch.planning = b.planning;
-      if (b.active === true) patch.active = true;
+      if (b.active === true) Object.assign(patch, { active: true, deactivated_at: null });
       if (b.password) patch.password_hash = await hashPassword(b.password);
       if (Object.keys(patch).length) await sql`update users set ${sql(patch)} where id = ${userId}`;
       // A new password ends all other sessions of that user (own session stays when admins change their own)
@@ -85,6 +86,30 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (b.active === false) await deactivateUser(userId);
       return { ok: true };
     });
+
+    // Delete for good (e.g. on request under GDPR Art. 17) – only inactive users, never yourself
+    admin.delete('/api/admin/users/:id', async (req, reply) => {
+      const { id: userId } = id.parse(req.params);
+      if (userId === req.user!.id) return reply.code(400).send({ error: 'Du kannst dich nicht selbst löschen' });
+      const res = await sql`delete from users where id = ${userId} and not active`;
+      if (!res.count) return reply.code(400).send({ error: 'Nur inaktive Benutzer können gelöscht werden – zuerst deaktivieren' });
+      return { ok: true };
+    });
+
+    // ---------- Data retention
+    admin.get('/api/admin/retention', async () => ({ settings: await getSettings('retention'), preview: await retentionPreview() }));
+    admin.put('/api/admin/retention', async (req) => {
+      const b = z
+        .object({
+          enabled: z.boolean().optional(),
+          bookingMonths: z.number().int().min(1).max(120).optional(),
+          inactiveUserDays: z.number().int().min(0).max(3650).optional(),
+        })
+        .parse(req.body);
+      await updateSettings('retention', b);
+      return { ok: true };
+    });
+    admin.post('/api/admin/retention/run', async () => runRetention());
 
     // ---------- Teams
     admin.post('/api/admin/teams', async (req) => {

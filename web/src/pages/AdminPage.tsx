@@ -8,6 +8,7 @@ import { dateTime, dayLong } from '../lib/dates';
 import { Button, CopyField, Modal, Select, Toast, inputCls } from '../components/ui';
 import { Field, card, useAdminMutation } from './admin/shared';
 import { M365Tab } from './admin/M365Tab';
+import { RetentionTab } from './admin/RetentionTab';
 
 type AdminUser = {
   id: number;
@@ -18,6 +19,7 @@ type AdminUser = {
   role: 'user' | 'admin';
   planning: boolean;
   active: boolean;
+  deactivated_at: string | null;
   has_password: boolean;
   has_sso: boolean;
   scim: boolean;
@@ -29,6 +31,7 @@ const TABS = [
   ['rooms', 'Räume & Plätze'],
   ['holidays', 'Feiertage'],
   ['apikeys', 'API-Keys'],
+  ['retention', 'Datenschutz'],
   ['m365', 'Microsoft 365'],
 ] as const;
 
@@ -54,6 +57,7 @@ export function AdminPage({ me }: { me: Me }) {
       {tab === 'holidays' && <HolidaysTab />}
       {tab === 'apikeys' && <ApiKeysTab />}
       {tab === 'm365' && <M365Tab />}
+      {tab === 'retention' && <RetentionTab />}
     </div>
   );
 }
@@ -115,9 +119,22 @@ function UsersTab({ me }: { me: Me }) {
             <Button variant="ghost" onClick={() => setEdit({ ...u })}>
               <Pencil size={15} />
             </Button>
+            {!u.active && (
+              <Button
+                variant="danger"
+                title={`Endgültig löschen (inaktiv seit ${u.deactivated_at ? dateTime(u.deactivated_at) : '–'})`}
+                onClick={() =>
+                  confirm(`${u.name} mit allen Buchungen endgültig löschen? Das lässt sich nicht rückgängig machen.`) &&
+                  mut.mutate({ path: `/api/admin/users/${u.id}`, method: 'DELETE' })
+                }
+              >
+                <Trash2 size={15} />
+              </Button>
+            )}
           </div>
         ))}
       </div>
+      {mut.error && !edit && <Toast kind="error" message={mut.error} onDone={mut.clearError} />}
       {edit && (
         <Modal
           title={edit.id ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}

@@ -20,6 +20,7 @@ import { registerScimRoutes } from './routes/scim.js';
 import { initEvents } from './events.js';
 import { startRecurringJob } from './recurring.js';
 import { startNotifyJob } from './notify.js';
+import { startRetentionJob } from './retention.js';
 import { ensureAdmin, seedDemo } from './seed.js';
 
 declare module 'fastify' {
@@ -138,6 +139,7 @@ await seedDemo(log);
 await initEvents();
 startRecurringJob(log);
 startNotifyJob(log);
+startRetentionJob(log);
 setInterval(() => cleanupSessions().catch(() => {}), 3600_000).unref();
 
 await app.listen({ port: config.port, host: config.host });

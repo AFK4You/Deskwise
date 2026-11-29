@@ -43,6 +43,7 @@ Unterstützt wird jeweils der aktuelle Stand von `main`.
 - Das **Client-Secret** der App-Registrierung liegt AES-256-GCM-verschlüsselt in der Datenbank (Schlüssel abgeleitet aus `SESSION_SECRET`) und wird von der API nie zurückgegeben.
 - `SESSION_SECRET` muss im Produktivbetrieb mindestens 32 Zeichen haben.
 - Die Datenbank ist nur im internen Compose-Netz erreichbar, ihr Port wird nie veröffentlicht.
+- **Datensparsamkeit**: vergangene Buchungen und inaktive Benutzer werden nach einstellbaren Fristen automatisch endgültig gelöscht (Standard 3 Monate bzw. 90 Tage).
 - Mails gehen nur an Adressen der erlaubten Domains. Der Mailversand der App lässt sich in Exchange auf ein einziges Absender-Postfach beschränken ([docs/entra.md](docs/entra.md)).
 
 ### Verfügbarkeit / Missbrauch

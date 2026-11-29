@@ -11,6 +11,7 @@ Für alle mit Admin-Rechten. Die Verwaltung erreichst du über **Verwaltung** in
 - [Feiertage](#feiertage)
 - [API-Keys und Office-Screen](#api-keys-und-office-screen)
 - [Microsoft 365](#microsoft-365)
+- [Datenschutz und Löschfristen](#datenschutz-und-löschfristen)
 - [Der Notfall-Admin](#der-notfall-admin)
 - [Was Admins zusätzlich dürfen](#was-admins-zusätzlich-dürfen)
 
@@ -39,7 +40,9 @@ Liste aller Konten mit Hinweisen: **Admin**, **nur Verwaltung**, **inaktiv**, An
 | Rolle | *Benutzer* oder *Administrator*. Dich selbst kannst du nicht herabstufen. |
 | In der Planung anzeigen | Aus = **reines Verwaltungskonto**: darf (als Admin) alles verwalten, erscheint aber nicht in Wochenübersicht, Office-Screen und Erinnerungen und kann nicht gebucht werden. |
 | Stammplatz | wird beim Buchen von „Büro“ vorausgewählt |
-| Aktiv | Inaktive Benutzer können sich nicht anmelden und erscheinen nicht. **Beim Deaktivieren werden ihre Serien und alle zukünftigen Buchungen entfernt**, damit die Plätze frei werden; vergangene Buchungen bleiben. Dich selbst kannst du nicht deaktivieren. |
+| Aktiv | Inaktive Benutzer können sich nicht anmelden und erscheinen nicht. **Beim Deaktivieren werden ihre Serien und alle zukünftigen Buchungen entfernt**, damit die Plätze frei werden; vergangene Buchungen bleiben bis zur Löschfrist (siehe [Datenschutz](#datenschutz-und-löschfristen)). Dich selbst kannst du nicht deaktivieren. |
+
+**Endgültig löschen** (Papierkorb, nur bei inaktiven Benutzern): löscht das Konto sofort mit allen Buchungen und Serien, z. B. wenn jemand nach DSGVO Art. 17 die Löschung verlangt. Lässt sich nicht rückgängig machen.
 
 **Benutzer aus Entra ID** (Hinweis „Entra (SCIM)“): Name, E-Mail, Team, Rolle, „In der Planung anzeigen“ und Aktiv-Status kommen aus Entra und werden beim nächsten Abgleich wieder überschrieben. Rolle und Planung sind deshalb hier gesperrt. Stammplatz und Passwort kannst du weiterhin setzen.
 
@@ -93,6 +96,21 @@ Unter **Microsoft 365** verbindest du Deskwise mit Entra ID. Ausführliche Schri
 | Benutzer-Provisioning (SCIM) | Mandanten-URL und **Token erzeugen** für Entra; Zeitpunkt der letzten SCIM-Anfrage. |
 | E-Mail | Absender-Postfach, Mails bei Platzkonflikten an/aus, **Test-Mail an mich**. |
 | Wochen-Erinnerung | an/aus, Wochentag, Uhrzeit, kommende oder laufende Woche, **Vorschau an mich senden**. Geht nur an Adressen der erlaubten Domains und nie zweimal für dieselbe Woche. |
+
+## Datenschutz und Löschfristen
+
+Unter **Datenschutz** legst du fest, wie lange Deskwise Daten aufbewahrt. Einmal täglich wird endgültig gelöscht:
+
+| Daten | Standard | Hinweis |
+|---|---|---|
+| Vergangene Buchungen und Feiertage | älter als **3 Monate** | Ältere Wochen sind danach leer. |
+| Inaktive Benutzer | **90 Tage** nach dem Deaktivieren | mit allen Buchungen, Serien, Sitzungen und Gruppenmitgliedschaften. Wird jemand vorher wieder aktiviert (von Hand oder durch Entra), beginnt die Frist neu. |
+| Abgelaufene Sitzungen | stündlich | immer aktiv |
+
+- Die **Vorschau** zeigt, was der nächste Lauf löschen würde; **Jetzt aufräumen** löscht sofort.
+- Automatisches Löschen lässt sich ausschalten – das ist für einen Produktivbetrieb mit personenbezogenen Daten aber nicht empfehlenswert.
+- Ein Benutzer, den Entra nach dem Löschen wieder bereitstellt, wird einfach neu angelegt (ohne alte Buchungen).
+- **Backups** (Proxmox, Datenbank-Dumps) enthalten gelöschte Daten weiter, bis sie selbst rotiert werden. Für ein vollständiges Löschkonzept die Aufbewahrungszeit der Backups festlegen (siehe [betrieb.md](betrieb.md#backup-und-wiederherstellung)).
 
 ## Der Notfall-Admin
 

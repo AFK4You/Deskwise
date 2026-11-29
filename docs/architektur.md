@@ -34,6 +34,7 @@ Die App ist **zustandslos**: Sitzungen, Einstellungen und Live-Update-Ereignisse
 | `server/src/oidc.ts` | Microsoft-Anmeldung (OIDC mit PKCE) |
 | `server/src/settings.ts` | Einstellungen in der Datenbank, Verschlüsselung von Secrets |
 | `server/src/m365.ts`, `notify.ts` | Microsoft Graph, Erinnerungs- und Konflikt-Mails |
+| `server/src/retention.ts` | Löschfristen (Datenschutz) |
 | `server/src/recurring.ts` | Serien: Einträge erzeugen, Konflikte, Nachrücken |
 | `server/src/https.ts` | Nur-HTTPS-Prüfung mit Fehlerseite |
 | `server/migrations/*.sql` | Datenbankschema, wird beim Start der Reihe nach angewendet |
@@ -44,7 +45,7 @@ Die App ist **zustandslos**: Sitzungen, Einstellungen und Live-Update-Ereignisse
 
 | Tabelle | Inhalt |
 |---|---|
-| `users` | Konten: E-Mail, Name, Team, Rolle (`user`/`admin`), `planning` (erscheint in der Planung), Stammplatz, Passwort-Hash, Entra-Daten (`upn`, `external_id`, `oidc_sub`, `entra_roles`), `active` |
+| `users` | Konten: E-Mail, Name, Team, Rolle (`user`/`admin`), `planning` (erscheint in der Planung), Stammplatz, Passwort-Hash, Entra-Daten (`upn`, `external_id`, `oidc_sub`, `entra_roles`), `active`, `deactivated_at` (Start der Löschfrist) |
 | `teams` | Teams (aus der Verwaltung oder der Entra-Abteilung) |
 | `rooms`, `desks` | Räume und Plätze (`active` zum Deaktivieren) |
 | `bookings` | **eine Zeile pro Person, Tag und Halbtag** (`am`/`pm`): Status, Platz, Herkunft aus einer Serie (`rule_id`) |
@@ -103,4 +104,5 @@ Details zu allen Schutzmaßnahmen: [SECURITY.md](../SECURITY.md).
 |---|---|---|
 | Serien | stündlich + nach Änderungen | eintragen, kürzen, nachrücken |
 | Sessions | stündlich | abgelaufene Sitzungen löschen |
+| Löschfristen | täglich (stündlich geprüft) | alte Buchungen/Feiertage und lange inaktive Benutzer endgültig löschen (`retention.ts`) |
 | Benachrichtigungen | alle 5 Minuten | Wochen-Erinnerung (einmal pro Woche), Konflikt-Mails; nur eine Instanz gleichzeitig (Advisory Lock) |

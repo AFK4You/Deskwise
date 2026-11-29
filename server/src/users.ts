@@ -8,7 +8,7 @@ import { afterBookingsChanged } from './recurring.js';
  */
 export async function deactivateUser(userId: number) {
   const freed = await sql.begin(async (tx) => {
-    await tx`update users set active = false where id = ${userId}`;
+    await tx`update users set active = false, deactivated_at = now() where id = ${userId}`;
     await tx`delete from sessions where user_id = ${userId}`;
     await tx`delete from recurring_rules where user_id = ${userId}`;
     const rows = await tx<{ day: string }[]>`delete from bookings where user_id = ${userId} and day > ${today()} returning day`;

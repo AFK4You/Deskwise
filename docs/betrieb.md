@@ -24,7 +24,7 @@ Laufender Betrieb einer Docker-Compose-Installation (z. B. auf Proxmox) in `/opt
 
 Dateien in `/opt/deskwise`, die zur **Installation** gehören und bei Updates erhalten bleiben müssen: `.env`, `Caddyfile`, `docker-compose.override.yml`, ggf. `certs/`. Alles andere ist Code aus dem Repository.
 
-Hintergrundjobs in der App: Serien fortschreiben und Plätze nachrücken lassen (stündlich), abgelaufene Sitzungen löschen (stündlich), Erinnerungs- und Konflikt-Mails (alle 5 Minuten).
+Hintergrundjobs in der App: Serien fortschreiben und Plätze nachrücken lassen (stündlich), abgelaufene Sitzungen löschen (stündlich), Erinnerungs- und Konflikt-Mails (alle 5 Minuten), Löschfristen anwenden (täglich, siehe [administration.md](administration.md#datenschutz-und-löschfristen)).
 
 ## Status prüfen
 
@@ -73,6 +73,8 @@ Zusätzlich die `.env` sichern – ohne `SESSION_SECRET` lässt sich das gespeic
 
 (behält 7 Tage, einen pro Wochentag)
 
+**Aufbewahrung der Backups und Löschkonzept:** Deskwise löscht alte Buchungen und inaktive Benutzer nach den Fristen unter *Verwaltung → Datenschutz*. In Backups bleiben diese Daten erhalten, bis die Backups selbst ablaufen – deren Aufbewahrungszeit (Proxmox/PBS, Dumps) gehört deshalb ins Löschkonzept und sollte nicht länger sein als nötig.
+
 **Wiederherstellen:**
 
 ```bash
@@ -100,6 +102,7 @@ Wichtige Meldungen der App:
 | `login failed` | falsches Passwort oder unbekannte E-Mail (mit IP) |
 | `oidc login failed` | Microsoft-Anmeldung abgelehnt (Grund: `state`, `callback`, `domain`, `unknown_user`, `inactive`) |
 | `weekly reminder for …: x/y mails sent` | Wochen-Erinnerung verschickt |
+| `retention: deleted …` | tägliches Löschen nach den Fristen (Anzahl Buchungen, Feiertage, Benutzer) |
 | `… mail to … failed` | Mailversand fehlgeschlagen (Graph-Fehler im Text) |
 | `scim request` / `scim response` | nur mit `SCIM_DEBUG=true` |
 

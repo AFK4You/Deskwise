@@ -46,6 +46,7 @@
 
 - Benutzer, Teams, Räume & Plätze, Feiertage (gesetzliche Feiertage je Bundesland per Klick), API-Keys
 - **Reine Verwaltungskonten** (z. B. Notfall-Admin): dürfen verwalten, erscheinen aber nicht in der Planung
+- **Datenschutz**: einstellbare Löschfristen – alte Buchungen und ausgeschiedene Benutzer werden automatisch endgültig gelöscht
 
 ### Microsoft Entra ID & Microsoft 365
 

@@ -28,6 +28,14 @@ export type ReminderSettings = {
   lastSentWeek: string | null; // Monday of the week the last reminder was sent for
 };
 
+export type RetentionSettings = {
+  enabled: boolean;
+  bookingMonths: number; // past bookings and holidays older than this are deleted
+  inactiveUserDays: number; // inactive users are deleted this many days after deactivation
+  lastRun: string | null;
+  lastResult: { bookings: number; holidays: number; users: number } | null;
+};
+
 const DEFAULTS = {
   m365: {
     tenantId: '',
@@ -43,6 +51,7 @@ const DEFAULTS = {
     conflictMails: true,
   } as M365Settings,
   reminder: { enabled: false, weekday: 5, time: '12:00', week: 'next', lastSentWeek: null } as ReminderSettings,
+  retention: { enabled: true, bookingMonths: 3, inactiveUserDays: 90, lastRun: null, lastResult: null } as RetentionSettings,
 };
 type Sections = typeof DEFAULTS;
 type SectionName = keyof Sections;

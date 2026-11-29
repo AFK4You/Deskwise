@@ -257,7 +257,7 @@ async function updateUser(id: number, f: Fields) {
   if (f.externalId !== undefined) patch.external_id = f.externalId;
   const team = await teamId(f.department);
   if (team !== undefined) patch.team_id = team;
-  if (f.active === true) patch.active = true;
+  if (f.active === true) Object.assign(patch, { active: true, deactivated_at: null });
   if (f.roleOps?.length) {
     const roles = applyRoleOps(cur.entra_roles, f.roleOps)!;
     patch.entra_roles = sql.array(roles);
