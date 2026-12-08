@@ -9,6 +9,7 @@ Für alle mit Admin-Rechten. Die Verwaltung erreichst du über **Verwaltung** in
 - [Teams](#teams)
 - [Räume & Plätze](#räume--plätze)
 - [Feiertage](#feiertage)
+- [Serien](#serien)
 - [API-Keys und Office-Screen](#api-keys-und-office-screen)
 - [Microsoft 365](#microsoft-365)
 - [Datenschutz und Löschfristen](#datenschutz-und-löschfristen)
@@ -70,6 +71,14 @@ Tipp: Lieber deaktivieren als löschen, wenn ein Platz nur vorübergehend wegfä
 
 Denk daran, die Feiertage **für jedes neue Jahr** zu übernehmen.
 
+## Serien
+
+Unter **Serien** stellst du ein, wie viele **Wochen im Voraus** Serien als Buchungen eingetragen werden (1–26, Standard 2).
+
+- **Mehr Wochen**: Serien reservieren ihre Plätze länger im Voraus; spontane Einzelbuchungen finden seltener einen freien Platz.
+- **Weniger Wochen**: Einzelbuchungen weit in der Zukunft haben eher Vorrang vor Serien. Serieneinträge jenseits des neuen Zeitraums werden beim Speichern entfernt, einzeln gesetzte Einträge bleiben.
+- Die Änderung wirkt sofort. Der Wert aus der `.env` (`RECURRING_WEEKS_AHEAD`) ist nur der Startwert.
+
 ## API-Keys und Office-Screen
 
 Der Office-Screen ist ein Bildschirm im Büro (am besten im **Hochformat**), der zeigt, wer heute da ist.
@@ -94,7 +103,7 @@ Unter **Microsoft 365** verbindest du Deskwise mit Entra ID. Ausführliche Schri
 | App-Registrierung | Verzeichnis-ID, Anwendungs-ID, Clientschlüssel (wird verschlüsselt gespeichert und nie wieder angezeigt). **Speichern & Verbindung testen** prüft Tenant, Secret und Mail-Berechtigung. |
 | Anmeldung (SSO) | an/aus, Button-Text, erlaubte E-Mail-Domains, Werte der App-Rollen für Admin und Benutzer. Bei aktivem SSO können sich nur noch Admins lokal mit Passwort anmelden (Notzugang). |
 | Benutzer-Provisioning (SCIM) | Mandanten-URL und **Token erzeugen** für Entra; Zeitpunkt der letzten SCIM-Anfrage. |
-| Profilbilder | an/aus, **Speichern & jetzt abgleichen**, letzter Abgleich. Holt die Bilder aus Entra (täglich und bei neuen Benutzern sofort); braucht die Graph-Berechtigung `ProfilePhoto.Read.All`. Ausschalten löscht alle gespeicherten Bilder. |
+| Profilbilder | an/aus, **Speichern & jetzt abgleichen**, letzter Abgleich. Holt die Bilder aus Entra (täglich und bei neuen Benutzern sofort); braucht die Graph-Berechtigung `ProfilePhoto.Read.All` als **Anwendungsberechtigung**. Ausschalten löscht alle gespeicherten Bilder. Eine gerade erst erteilte Berechtigung wirkt beim nächsten Abgleich bzw. Verbindungstest sofort. |
 | E-Mail | Absender-Postfach, Mails bei Platzkonflikten und gelöschten Plätzen an/aus, **Test-Mail an mich**. |
 | Wochen-Erinnerung | an/aus, Wochentag, Uhrzeit, kommende oder laufende Woche, **Vorschau an mich senden**. Geht nur an Adressen der erlaubten Domains und nie zweimal für dieselbe Woche. |
 

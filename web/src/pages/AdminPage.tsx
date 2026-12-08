@@ -9,6 +9,7 @@ import { Avatar, Button, CopyField, Modal, Select, Toast, inputCls } from '../co
 import { Field, card, useAdminMutation } from './admin/shared';
 import { M365Tab } from './admin/M365Tab';
 import { RetentionTab } from './admin/RetentionTab';
+import { SeriesTab } from './admin/SeriesTab';
 
 type AdminUser = {
   id: number;
@@ -31,6 +32,7 @@ const TABS = [
   ['teams', 'Teams'],
   ['rooms', 'Räume & Plätze'],
   ['holidays', 'Feiertage'],
+  ['series', 'Serien'],
   ['apikeys', 'API-Keys'],
   ['retention', 'Datenschutz'],
   ['m365', 'Microsoft 365'],
@@ -56,6 +58,7 @@ export function AdminPage({ me }: { me: Me }) {
       {tab === 'teams' && <TeamsTab />}
       {tab === 'rooms' && <RoomsTab />}
       {tab === 'holidays' && <HolidaysTab />}
+      {tab === 'series' && <SeriesTab />}
       {tab === 'apikeys' && <ApiKeysTab />}
       {tab === 'm365' && <M365Tab />}
       {tab === 'retention' && <RetentionTab />}

@@ -31,6 +31,10 @@ export type ReminderSettings = {
   lastSentWeek: string | null; // Monday of the week the last reminder was sent for
 };
 
+export type SeriesSettings = {
+  weeksAhead: number; // series are entered as bookings this many weeks in advance
+};
+
 export type RetentionSettings = {
   enabled: boolean;
   bookingMonths: number; // past bookings and holidays older than this are deleted
@@ -58,6 +62,8 @@ const DEFAULTS = {
   } as M365Settings,
   reminder: { enabled: false, weekday: 5, time: '12:00', week: 'next', lastSentWeek: null } as ReminderSettings,
   retention: { enabled: true, bookingMonths: 3, inactiveUserDays: 90, lastRun: null, lastResult: null } as RetentionSettings,
+  // RECURRING_WEEKS_AHEAD is only the starting value until an admin changes it in the UI
+  series: { weeksAhead: config.recurringWeeksAhead } as SeriesSettings,
 };
 type Sections = typeof DEFAULTS;
 type SectionName = keyof Sections;

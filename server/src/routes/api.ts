@@ -4,7 +4,7 @@ import { sql, isUniqueViolation } from '../db.js';
 import { config } from '../config.js';
 import { createSession, destroySession, hashPassword, loginFailed, loginLockedFor, loginSucceeded, needsRehash, verifyPassword } from '../auth.js';
 import { localAuthMode } from '../oidc.js';
-import { ssoConfig } from '../settings.js';
+import { getSettings, ssoConfig } from '../settings.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
 import { afterBookingsChanged, blockedSlots, materialize } from '../recurring.js';
 import { PHOTO_VERSION } from '../photos.js';
@@ -113,12 +113,14 @@ export function registerApiRoutes(app: FastifyInstance) {
   });
 
   app.get('/api/meta', async () => {
-    const [teams, rooms, desks] = await Promise.all([
+    const [teams, rooms, desks, series] = await Promise.all([
       sql`select id, name from teams order by name`,
       sql`select id, name, location, sort from rooms order by sort, name`,
       sql`select id, room_id, name, active from desks order by name`,
+      getSettings('series'),
     ]);
     return {
+      seriesWeeksAhead: series.weeksAhead,
       teams,
       rooms: rooms.map((r) => ({ ...r, desks: desks.filter((d) => d.room_id === r.id) })),
     };

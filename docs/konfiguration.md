@@ -39,7 +39,7 @@ Wird beim Start **nur angelegt, solange es noch keinen Admin gibt**; danach igno
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `RECURRING_WEEKS_AHEAD` | `2` | Wie viele Wochen Serien im Voraus als Buchungen eingetragen werden. Größere Werte blockieren Plätze länger im Voraus. |
+| `RECURRING_WEEKS_AHEAD` | `2` | **Startwert**, wie viele Wochen Serien im Voraus als Buchungen eingetragen werden. Sobald der Wert unter *Verwaltung → Serien* geändert wurde, gilt der aus der Verwaltung. |
 | `SEED_DEMO` | `false` | `true` legt bei leerer Datenbank Demo-Räume, -Personen und -Buchungen an. Nur für Tests. |
 | `HOLIDAY_STATE` | – | Bundesland für die Demo-Feiertage (`BW`, `BY`, `BE`, …). Echte Feiertage werden in der Verwaltung übernommen. |
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from './db.js';
 import { getSettings, updateSettings } from './settings.js';
-import { graphGet } from './m365.js';
+import { graphGet, resetAppToken, tokenRoles } from './m365.js';
 import { publish } from './events.js';
 
 // Profile photos from Entra ID (Verwaltung → Microsoft 365 → Profilbilder).
@@ -10,6 +10,8 @@ import { publish } from './events.js';
 // Required application permission: ProfilePhoto.Read.All (admin consent).
 
 const MAX_BYTES = 200_000;
+/** Application permissions that allow reading profile photos */
+const PHOTO_ROLES = ['ProfilePhoto.Read.All', 'ProfilePhoto.ReadWrite.All', 'User.Read.All', 'User.ReadWrite.All'];
 const TYPES = new Set(['image/jpeg', 'image/png']);
 
 /** Short version string for cache busting in URLs (null = no photo). */
@@ -26,7 +28,7 @@ async function syncOne(u: Target): Promise<boolean> {
     const del = await sql`delete from user_photos where user_id = ${u.id}`;
     return del.count > 0;
   }
-  if (!res.ok) throw new Error(`Graph ${res.status} für Benutzer ${u.id}`);
+  if (!res.ok) throw new Error(`Microsoft Graph antwortet mit ${res.status} (Benutzer ${u.id})`);
   const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const data = Buffer.from(await res.arrayBuffer());
   if (!TYPES.has(type) || data.length === 0 || data.length > MAX_BYTES) return false;
@@ -57,13 +59,19 @@ export async function syncAllPhotos() {
   let changed = 0;
   let failed = 0;
   let lastError = '';
-  for (const u of users) {
+  // Fresh token, so a permission granted just now counts; check it before asking for every user
+  resetAppToken();
+  const roles = await tokenRoles();
+  if (!PHOTO_ROLES.some((r) => roles.includes(r))) {
+    lastError = `Anwendungsberechtigung ProfilePhoto.Read.All fehlt im Token (vorhanden: ${roles.join(', ') || 'keine'}). In Entra als „Anwendung“ (nicht „Delegiert“) hinzufügen und Administratorzustimmung erteilen.`;
+  }
+  for (const u of lastError ? [] : users) {
     try {
       if (await syncOne(u)) changed++;
     } catch (err) {
       failed++;
       lastError = (err as Error).message;
-      if (/Graph 40[13]/.test(lastError)) break; // no permission: no point in asking for everyone
+      if (/antwortet mit 40[13]/.test(lastError)) break; // no permission: no point in asking for everyone
     }
   }
   const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from user_photos`;

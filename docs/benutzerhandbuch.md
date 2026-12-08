@@ -73,7 +73,7 @@ Unten im Dialog unter „**Für diese Tage übernehmen**“ weitere Tage der Woc
 
 Mit „**Wöchentlich wiederholen**“ wird aus der Buchung eine Serie, z. B. „jeden Dienstag und Donnerstag Büro, Platz 03“.
 
-- Serien werden **2 Wochen im Voraus** eingetragen und laufend fortgeschrieben.
+- Serien werden einige Wochen im Voraus eingetragen (Standard **2 Wochen**, die Verwaltung kann das ändern; der aktuelle Wert steht unter „Serien“) und laufend fortgeschrieben.
 - Einzelne Tage kannst du jederzeit überschreiben (z. B. Urlaub) – die Serie läuft danach normal weiter.
 - An **Feiertagen** trägt die Serie nichts ein.
 - Unter **Serien** (oben in der Navigation) siehst du alle deine Serien und kannst sie **beenden**. Zukünftige Serieneinträge werden dann entfernt, vergangene bleiben.
@@ -91,7 +91,7 @@ Mit „**Wöchentlich wiederholen**“ wird aus der Buchung eine Serie, z. B. �
 | Zwei Serien wollen denselben Platz | **Die ältere Serie.** Die jüngere trägt an diesen Tagen nichts ein (⚠) und rückt nach, sobald der Platz frei wird. |
 | Neue Serie am selben Wochentag | Sie **ersetzt** deine bisherige Serie für diesen Wochentag. |
 
-Gut zu wissen: Serien werden nur **2 Wochen im Voraus** eingetragen. Bucht jemand einen Platz einzeln weiter in der Zukunft, hat diese Buchung Vorrang – die Serie kommt an dem Tag erst zum Zug, wenn er in ihr 2-Wochen-Fenster rückt, und dann ist der Platz schon vergeben.
+Gut zu wissen: Serien werden nur einige Wochen im Voraus eingetragen (Standard 2). Bucht jemand einen Platz einzeln weiter in der Zukunft, hat diese Buchung Vorrang – die Serie kommt an dem Tag erst zum Zug, wenn er in ihr Zeitfenster rückt, und dann ist der Platz schon vergeben.
 
 ## Einträge löschen
 

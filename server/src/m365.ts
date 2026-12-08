@@ -11,6 +11,14 @@ let token: { sig: string; value: string; exp: number } | null = null;
 
 export class GraphError extends Error {}
 
+/**
+ * Forget the cached app token. Permissions granted in Entra only show up in a new token –
+ * without this they would take effect after up to an hour (token lifetime).
+ */
+export function resetAppToken() {
+  token = null;
+}
+
 async function appToken(m: M365Settings): Promise<string> {
   if (!m.tenantId || !m.clientId || !m.clientSecret) throw new GraphError('Tenant-ID, Client-ID oder Client-Secret fehlen');
   const sig = `${m.tenantId}|${m.clientId}|${m.clientSecret}`;
@@ -47,8 +55,16 @@ export async function tokenRoles(): Promise<string[]> {
 
 /** GET on Microsoft Graph with the app token (raw response, e.g. for photos). */
 export async function graphGet(path: string): Promise<Response> {
-  const t = await appToken(await getSettings('m365'));
-  return fetch(`${GRAPH}${path}`, { headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(15_000) });
+  const get = async () =>
+    fetch(`${GRAPH}${path}`, {
+      headers: { authorization: `Bearer ${await appToken(await getSettings('m365'))}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+  const res = await get();
+  if (res.status !== 401) return res;
+  // Token may predate a permission change in Entra: try once with a new one
+  resetAppToken();
+  return get();
 }
 
 export async function mailConfigured(): Promise<boolean> {

@@ -33,7 +33,7 @@ export type Me = { id: number; email: string; name: string; role: 'user' | 'admi
 export type Team = { id: number; name: string };
 export type Desk = { id: number; room_id: number; name: string; active: boolean };
 export type Room = { id: number; name: string; location: string | null; sort: number; desks: Desk[] };
-export type Meta = { teams: Team[]; rooms: Room[] };
+export type Meta = { teams: Team[]; rooms: Room[]; seriesWeeksAhead: number };
 export type Booking = {
   user_id: number;
   day: string;

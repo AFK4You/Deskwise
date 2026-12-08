@@ -1,14 +1,14 @@
 import type { TransactionSql } from 'postgres';
 import { sql, type Sql } from './db.js';
 import { addDays, today } from './dates.js';
-import { config } from './config.js';
+import { getSettings } from './settings.js';
 import { publish } from './events.js';
 
 type Tx = Sql | TransactionSql<{ date: string }>;
 
-/** Last day that recurring rules are written for (today + RECURRING_WEEKS_AHEAD weeks). */
-export function horizon(): string {
-  return addDays(today(), config.recurringWeeksAhead * 7);
+/** Last day that recurring rules are written for (today + "weeks ahead" from Verwaltung → Serien). */
+export async function horizon(): Promise<string> {
+  return addDays(today(), (await getSettings('series')).weeksAhead * 7);
 }
 
 /**
@@ -22,13 +22,14 @@ export function horizon(): string {
  */
 export async function materialize(tx: Tx, opts: { ruleId?: number; from?: string } = {}): Promise<string[]> {
   const from = opts.from ?? today();
+  const to = await horizon();
   const ruleFilter = opts.ruleId ?? null;
   const rows = await tx<{ day: string }[]>`
     insert into bookings (user_id, day, slot, status, desk_id, rule_id)
     select r.user_id, d::date, s.slot, s.status, s.desk_id, r.id
     from recurring_rules r
     join users u on u.id = r.user_id and u.active and u.planning
-    cross join generate_series(${from}::date, ${horizon()}::date, interval '1 day') d
+    cross join generate_series(${from}::date, ${to}::date, interval '1 day') d
     cross join lateral (values ('am', r.am_status, r.am_desk_id), ('pm', r.pm_status, r.pm_desk_id)) s(slot, status, desk_id)
     where (${ruleFilter}::int is null or r.id = ${ruleFilter}::int)
       and extract(isodow from d) = r.weekday
@@ -48,7 +49,8 @@ export type BlockedSlot = { rule_id: number; user_id: number; day: string; slot:
  */
 export async function blockedSlots(opts: { from?: string; to?: string; userId?: number; ruleId?: number } = {}) {
   const from = opts.from && opts.from > today() ? opts.from : today();
-  const to = opts.to && opts.to < horizon() ? opts.to : horizon();
+  const end = await horizon();
+  const to = opts.to && opts.to < end ? opts.to : end;
   if (from > to) return [];
   return sql<BlockedSlot[]>`
     select r.id as rule_id, r.user_id, d::date::text as day, s.slot, s.desk_id
@@ -75,16 +77,21 @@ export async function afterBookingsChanged(days: string[] = []) {
   if (all.length) await publish({ type: 'bookings', days: all });
 }
 
-/** Rule bookings beyond the horizon (e.g. after lowering RECURRING_WEEKS_AHEAD) are removed. */
+/** Rule bookings beyond the horizon (e.g. after lowering "weeks ahead") are removed. */
 async function trimBeyondHorizon(): Promise<string[]> {
   const rows = await sql<{ day: string }[]>`
-    delete from bookings where rule_id is not null and day > ${horizon()} returning day`;
+    delete from bookings where rule_id is not null and day > ${await horizon()} returning day`;
   await sql`delete from series_conflicts where day < ${today()}`;
   return [...new Set(rows.map((r) => r.day))];
 }
 
+/** Fill up to the horizon, trim beyond it and let waiting series move up. */
+export async function runRecurring() {
+  await afterBookingsChanged(await trimBeyondHorizon());
+}
+
 export function startRecurringJob(log: (msg: string) => void) {
-  const run = async () => afterBookingsChanged(await trimBeyondHorizon());
+  const run = runRecurring;
   const safeRun = () => run().catch((err) => log(`recurring job failed: ${(err as Error).message}`));
   void safeRun();
   // Hourly: new day at the end of the horizon and moving up waiting series

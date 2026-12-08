@@ -69,7 +69,7 @@ Wichtige Regeln, die **die Datenbank** erzwingt:
 
 ## Serien
 
-`recurring_rules` werden vom Job `runRecurring` (stündlich und nach Änderungen) in echte `bookings` übersetzt, bis `heute + RECURRING_WEEKS_AHEAD` Wochen:
+`recurring_rules` werden vom Job `runRecurring` (stündlich und nach Änderungen) in echte `bookings` übersetzt, bis `heute + n` Wochen (*Verwaltung → Serien*, Startwert `RECURRING_WEEKS_AHEAD`):
 
 1. **Eintragen** in der Reihenfolge des Alters der Serien (`created_at`) mit `ON CONFLICT DO NOTHING` – bestehende Einträge (manuell oder Serie) werden nie überschrieben; ist der Platz belegt, gewinnt so immer die **ältere** Serie, bei der jüngeren bleibt der Halbtag **leer**.
 2. **Kürzen**: Serieneinträge jenseits des Horizonts werden entfernt.

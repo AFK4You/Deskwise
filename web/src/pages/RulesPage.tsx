@@ -3,12 +3,13 @@ import { Repeat, Trash2, AlertTriangle } from 'lucide-react';
 import { api, type Me, type Rule, type Status } from '../lib/api';
 import { STATUS } from '../lib/status';
 import { WEEKDAYS, dayShort } from '../lib/dates';
-import { useDeskLabels } from '../lib/queries';
+import { useDeskLabels, useMeta } from '../lib/queries';
 import { Button } from '../components/ui';
 
 export function RulesPage({ me }: { me: Me }) {
   const qc = useQueryClient();
   const desks = useDeskLabels();
+  const { data: meta } = useMeta();
   const { data: rules, isLoading } = useQuery({ queryKey: ['rules', me.id], queryFn: () => api<Rule[]>('/api/rules') });
   const del = useMutation({
     mutationFn: (id: number) => api(`/api/rules/${id}`, { method: 'DELETE' }),
@@ -27,7 +28,7 @@ export function RulesPage({ me }: { me: Me }) {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-xl font-semibold">Regelmäßige Buchungen</h1>
       <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
-        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben. Serien werden 2 Wochen im Voraus eingetragen; ist der Platz an einem Tag schon vergeben (z. B. durch eine ältere Serie), bleibt der Tag leer, bis er frei wird.
+        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben. Serien werden {meta?.seriesWeeksAhead ?? 2} {meta?.seriesWeeksAhead === 1 ? 'Woche' : 'Wochen'} im Voraus eingetragen; ist der Platz an einem Tag schon vergeben (z. B. durch eine ältere Serie), bleibt der Tag leer, bis er frei wird.
       </p>
       <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
         {isLoading && <div className="p-6 text-center text-sm text-slate-400 dark:text-slate-500">Lade…</div>}

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { sql, isUniqueViolation } from '../db.js';
 import { hashPassword, revokeSessions } from '../auth.js';
 import { DATE_RE, addDays, today } from '../dates.js';
-import { afterBookingsChanged, materialize } from '../recurring.js';
+import { afterBookingsChanged, horizon, materialize, runRecurring } from '../recurring.js';
 import { germanHolidays, STATES } from '../holidays.js';
 import { publish } from '../events.js';
 import { createApiKey } from '../apikeys.js';
@@ -12,7 +12,7 @@ import { retentionPreview, runRetention } from '../retention.js';
 import { config } from '../config.js';
 import { entraIssuer, getSettings, ssoConfig, updateSettings } from '../settings.js';
 import { oidcRedirectUri, testIssuer } from '../oidc.js';
-import { GraphError, sendMail, tokenRoles } from '../m365.js';
+import { GraphError, resetAppToken, sendMail, tokenRoles } from '../m365.js';
 import { reminderMail, reminderRecipients, reminderTargetWeek, sendDeskRemovedMails, type EndedRule, type RemovedBooking } from '../notify.js';
 import { PHOTO_VERSION, deleteAllPhotos, syncAllPhotos } from '../photos.js';
 import { isActiveDesk } from './api.js';
@@ -219,6 +219,16 @@ export function registerAdminRoutes(app: FastifyInstance) {
       return c;
     });
 
+    // ---------- Series (how far ahead they are entered)
+    admin.get('/api/admin/series', async () => ({ ...(await getSettings('series')), until: await horizon() }));
+    admin.put('/api/admin/series', async (req) => {
+      const b = z.object({ weeksAhead: z.number().int().min(1).max(26) }).parse(req.body);
+      await updateSettings('series', b);
+      // Apply right away: fill up to the new horizon or remove series entries beyond it
+      await runRecurring();
+      return { ok: true, until: await horizon() };
+    });
+
     // ---------- API keys (office screen)
     admin.get('/api/admin/api-keys', async () =>
       sql`select k.id, k.name, k.prefix, k.scope, k.created_at, k.last_used_at, u.name as created_by
@@ -317,6 +327,7 @@ export function registerAdminRoutes(app: FastifyInstance) {
         checks.push({ name: 'Client-Secret', ok: false, detail: 'Nicht gesetzt – nötig für SSO und Mail' });
       } else {
         try {
+          resetAppToken(); // the test should show permissions granted just now
           const roles = await tokenRoles();
           checks.push({ name: 'Client-Secret', ok: true, detail: 'App-Token von Entra erhalten' });
           checks.push({
