@@ -25,6 +25,7 @@ export function Cell({
   onClick,
   highlight,
   emptyHint,
+  blocked,
 }: {
   am?: Booking;
   pm?: Booking;
@@ -33,6 +34,8 @@ export function Cell({
   onClick?: () => void;
   highlight?: boolean;
   emptyHint?: string;
+  /** Series half-day(s) left empty because the series' desk is taken */
+  blocked?: string;
 }) {
   const empty = !am && !pm;
   const interactive = Boolean(onClick);
@@ -49,11 +52,10 @@ export function Cell({
   }
 
   const recurring = am?.recurring || pm?.recurring;
-  const lost = am?.desk_lost || pm?.desk_lost;
-  const lostIcon = lost && (
-    <AlertTriangle size={12} className="absolute left-1.5 top-1.5 text-amber-300" aria-label="Serienplatz belegt" />
+  const lostIcon = blocked && (
+    <AlertTriangle size={12} className="absolute left-1.5 top-1.5 text-amber-500 dark:text-amber-300" aria-label="Serienplatz belegt" />
   );
-  const lostTitle = lost ? 'Der Platz dieser Serie ist an diesem Tag durch eine ältere Serie belegt – Büro ohne festen Platz. Wird er frei, rückst du automatisch nach.' : undefined;
+  const lostTitle = blocked;
   if (same(am, pm)) {
     const s = STATUS[am?.status ?? 'unknown'];
     return (

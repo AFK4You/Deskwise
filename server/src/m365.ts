@@ -1,7 +1,8 @@
 import { getSettings, type M365Settings } from './settings.js';
 
 // Microsoft Graph with the app registration's own identity (client credentials):
-// sending mail from one mailbox via /users/{mailFrom}/sendMail – no SMTP.
+// sending mail from one mailbox via /users/{mailFrom}/sendMail – no SMTP – and reading
+// profile photos (photos.ts, permission ProfilePhoto.Read.All).
 // Required application permission: Mail.Send (admin consent), ideally limited to the
 // sender mailbox with an Exchange application access policy / RBAC for Applications.
 
@@ -42,6 +43,12 @@ export async function tokenRoles(): Promise<string[]> {
   } catch {
     return [];
   }
+}
+
+/** GET on Microsoft Graph with the app token (raw response, e.g. for photos). */
+export async function graphGet(path: string): Promise<Response> {
+  const t = await appToken(await getSettings('m365'));
+  return fetch(`${GRAPH}${path}`, { headers: { authorization: `Bearer ${t}` }, signal: AbortSignal.timeout(15_000) });
 }
 
 export async function mailConfigured(): Promise<boolean> {

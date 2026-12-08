@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Armchair, KeyRound, WifiOff } from 'lucide-react';
 import { dayLong, localToday } from '../lib/dates';
+import { Avatar } from '../components/ui';
 
 // Office screen (/screen): today's office occupancy, authenticated with an API key
 // that is entered once and kept in the screen's browser. No user login.
 
 type Slot = 'full' | 'am' | 'pm';
 type Place = { slot: Slot; room: string | null; desk: string | null };
-type Person = { name: string; slot: Slot; places: Place[] };
+type Person = { id: number; name: string; photo: string | null; slot: Slot; places: Place[] };
 type ScreenData = { day: string; holiday: string | null; total: number; people: Person[] };
 
 const STORAGE_KEY = 'deskwise.screenKey';
@@ -37,6 +38,44 @@ async function fetchToday(key: string): Promise<ScreenData> {
   if (res.status === 401) throw new InvalidKey();
   if (!res.ok) throw new Error(`Fehler ${res.status}`);
   return res.json();
+}
+
+/**
+ * Profile photos need the API key as a header, so they are fetched and shown as blob: URLs.
+ * Kept per "id|version" – a new photo version is fetched once, old ones are released.
+ */
+function usePhotos(apiKey: string, people: Person[]) {
+  const [urls, setUrls] = useState<Map<string, string>>(new Map());
+  const wanted = people.filter((p) => p.photo).map((p) => `${p.id}|${p.photo}`);
+  const sig = wanted.join(',');
+  useEffect(() => {
+    let cancelled = false;
+    const need = sig ? sig.split(',') : [];
+    (async () => {
+      const next = new Map<string, string>();
+      for (const k of need) {
+        const have = urls.get(k);
+        if (have) {
+          next.set(k, have);
+          continue;
+        }
+        try {
+          const res = await fetch(`/api/screen/photos/${k.split('|')[0]}`, { headers: { authorization: `Bearer ${apiKey}` } });
+          if (res.ok) next.set(k, URL.createObjectURL(await res.blob()));
+        } catch {
+          /* offline: initials for now */
+        }
+      }
+      if (cancelled) return;
+      for (const [k, u] of urls) if (!next.has(k)) URL.revokeObjectURL(u);
+      setUrls(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, apiKey]);
+  return (p: Person) => (p.photo ? (urls.get(`${p.id}|${p.photo}`) ?? null) : null);
 }
 
 function useNow() {
@@ -161,6 +200,7 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
 
   const offline = Boolean(error) && !(error instanceof InvalidKey);
   const people = data?.people ?? [];
+  const photoOf = usePhotos(apiKey, people);
 
   // Auto-fit for the portrait screen: start large and step down (smaller type, then two
   // columns) until the list fits without scrolling. Restart when the list changes.
@@ -211,7 +251,7 @@ function Board({ apiKey, onInvalidKey }: { apiKey: string; onInvalidKey: () => v
         ) : (
           <ul className={L.cols === 2 ? 'columns-2 gap-10' : ''}>
             {groups.flatMap(([letter, list]) =>
-              list.map((p, i) => <PersonRow key={`${p.name}|${i}`} person={p} letter={i === 0 ? letter : ''} level={L} />),
+              list.map((p, i) => <PersonRow key={`${p.id}`} person={p} photo={photoOf(p)} letter={i === 0 ? letter : ''} level={L} />),
             )}
           </ul>
         )}
@@ -243,18 +283,19 @@ function Tag({ slot, small }: { slot: 'am' | 'pm'; small?: boolean }) {
 }
 
 const LEVELS = [
-  { cols: 1, name: 'text-4xl', row: 'py-4', chip: 'text-2xl px-3 py-1.5', icon: 20, letter: 'w-12 text-3xl', tagSmall: false },
-  { cols: 1, name: 'text-3xl', row: 'py-3', chip: 'text-xl px-2.5 py-1', icon: 18, letter: 'w-10 text-2xl', tagSmall: false },
-  { cols: 1, name: 'text-2xl', row: 'py-2', chip: 'text-lg px-2 py-1', icon: 16, letter: 'w-9 text-xl', tagSmall: true },
-  { cols: 2, name: 'text-2xl', row: 'py-2', chip: 'text-base px-2 py-0.5', icon: 15, letter: 'w-8 text-xl', tagSmall: true },
-  { cols: 2, name: 'text-xl', row: 'py-1.5', chip: 'text-sm px-1.5 py-0.5', icon: 14, letter: 'w-7 text-lg', tagSmall: true },
-  { cols: 2, name: 'text-lg', row: 'py-1', chip: 'text-xs px-1.5 py-0.5', icon: 12, letter: 'w-6 text-base', tagSmall: true },
+  { cols: 1, name: 'text-4xl', row: 'py-4', chip: 'text-2xl px-3 py-1.5', icon: 20, letter: 'w-12 text-3xl', tagSmall: false, avatar: 'h-16 w-16 text-2xl' },
+  { cols: 1, name: 'text-3xl', row: 'py-3', chip: 'text-xl px-2.5 py-1', icon: 18, letter: 'w-10 text-2xl', tagSmall: false, avatar: 'h-12 w-12 text-lg' },
+  { cols: 1, name: 'text-2xl', row: 'py-2', chip: 'text-lg px-2 py-1', icon: 16, letter: 'w-9 text-xl', tagSmall: true, avatar: 'h-10 w-10 text-base' },
+  { cols: 2, name: 'text-2xl', row: 'py-2', chip: 'text-base px-2 py-0.5', icon: 15, letter: 'w-8 text-xl', tagSmall: true, avatar: 'h-10 w-10 text-base' },
+  { cols: 2, name: 'text-xl', row: 'py-1.5', chip: 'text-sm px-1.5 py-0.5', icon: 14, letter: 'w-7 text-lg', tagSmall: true, avatar: 'h-8 w-8 text-sm' },
+  { cols: 2, name: 'text-lg', row: 'py-1', chip: 'text-xs px-1.5 py-0.5', icon: 12, letter: 'w-6 text-base', tagSmall: true, avatar: 'h-7 w-7 text-xs' },
 ] as const;
 
-function PersonRow({ person, letter, level: L }: { person: Person; letter: string; level: (typeof LEVELS)[number] }) {
+function PersonRow({ person, photo, letter, level: L }: { person: Person; photo: string | null; letter: string; level: (typeof LEVELS)[number] }) {
   return (
     <li className={`flex break-inside-avoid items-center gap-3 border-b border-white/5 ${L.row}`}>
       <span className={`shrink-0 font-bold text-indigo-400 ${L.letter}`}>{letter}</span>
+      <Avatar user={person} src={photo} className={`${L.avatar} !bg-white/10 !text-slate-200`} />
       <span className={`min-w-0 flex-1 truncate font-medium ${L.name}`}>{person.name}</span>
       <span className="flex shrink-0 flex-col items-end gap-1">
         {person.places.map((pl, i) => (

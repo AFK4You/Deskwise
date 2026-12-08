@@ -10,6 +10,7 @@ Deskwise nutzt **eine** App-Registrierung für drei Dinge:
 | **Wer darf rein, wer ist Admin** | App-Rollen *User* und *Admin*, Gruppen in der Unternehmensanwendung zugewiesen | Gruppenzuweisung erfordert Entra ID P1/P2 |
 | **Benutzer automatisch anlegen/deaktivieren** | SCIM 2.0 (Entra → Deskwise) | Unternehmensanwendung → Bereitstellung, Deskwise **öffentlich per HTTPS mit gültigem Zertifikat** |
 | **E-Mails** (Wochen-Erinnerung, Platz-Konflikt) | Microsoft Graph `sendMail` (kein SMTP) | Anwendungsberechtigung `Mail.Send`, Absender-Postfach |
+| **Profilbilder** (optional) | Microsoft Graph `/users/{upn}/photos/96x96/$value` | Anwendungsberechtigung `ProfilePhoto.Read.All` |
 
 Alle Werte werden in Deskwise unter **Verwaltung → Microsoft 365** eingetragen, das Client-Secret wird verschlüsselt in der Datenbank gespeichert.
 
@@ -53,6 +54,8 @@ Danach in der App-Registrierung:
 4. **API-Berechtigungen** (für Mail):
    - *Microsoft Graph → Anwendungsberechtigungen → `Mail.Send`* hinzufügen und **Administratorzustimmung erteilen**,
    - **oder** – sicherer – Mail.Send *nicht* in Entra vergeben, sondern in Exchange auf das Absender-Postfach beschränken (Schritt 3).
+
+   - Für **Profilbilder** (optional): *Microsoft Graph → Anwendungsberechtigungen → `ProfilePhoto.Read.All`* hinzufügen und **Administratorzustimmung erteilen**. Das ist die schmalste Berechtigung dafür – sie erlaubt nur das Lesen von Profilbildern, keine anderen Benutzerdaten.
 
 Die delegierten Berechtigungen `openid`, `email`, `profile` (Standard `User.Read`) reichen für die Anmeldung.
 
@@ -166,5 +169,7 @@ Verhalten in Deskwise:
 | SCIM „Verbindung testen“ schlägt fehl | Deskwise nicht öffentlich erreichbar, Zertifikat nicht vertrauenswürdig oder Token falsch/gelöscht |
 | Test-Mail: 403 | Mail.Send fehlt bzw. Exchange-Beschränkung schließt das Absender-Postfach aus (`Test-ServicePrincipalAuthorization`) |
 | Test-Mail: 404 | Absender-Postfach existiert nicht |
+| Profilbilder: „Graph 403“ beim Abgleich | `ProfilePhoto.Read.All` fehlt oder die Administratorzustimmung wurde nicht erteilt; danach bis zu einige Minuten warten (neues Token) |
+| Profilbilder: Benutzer ohne Bild | In Entra/Outlook ist kein Bild hinterlegt, oder der Benutzer hat (noch) kein Postfach – dann erscheinen die Initialen |
 | Unklar, was Entra schickt | `SCIM_DEBUG=true` in die `.env`, neu starten, *Bei Bedarf bereitstellen* ausführen und `docker compose logs app` ansehen |
 | Nach Änderung von `SESSION_SECRET` funktionieren SSO/Mail nicht mehr | Das Client-Secret ist damit verschlüsselt – in Deskwise neu eintragen |

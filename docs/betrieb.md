@@ -24,7 +24,7 @@ Laufender Betrieb einer Docker-Compose-Installation (z. B. auf Proxmox) in `/opt
 
 Dateien in `/opt/deskwise`, die zur **Installation** gehören und bei Updates erhalten bleiben müssen: `.env`, `Caddyfile`, `docker-compose.override.yml`, ggf. `certs/`. Alles andere ist Code aus dem Repository.
 
-Hintergrundjobs in der App: Serien fortschreiben und Plätze nachrücken lassen (stündlich), abgelaufene Sitzungen löschen (stündlich), Erinnerungs- und Konflikt-Mails (alle 5 Minuten), Löschfristen anwenden (täglich, siehe [administration.md](administration.md#datenschutz-und-löschfristen)).
+Hintergrundjobs in der App: Serien fortschreiben und Plätze nachrücken lassen (stündlich), abgelaufene Sitzungen löschen (stündlich), Erinnerungs- und Konflikt-Mails (alle 5 Minuten), Löschfristen anwenden (täglich, siehe [administration.md](administration.md#datenschutz-und-löschfristen)), Profilbilder abgleichen (täglich, wenn eingeschaltet).
 
 ## Status prüfen
 
@@ -102,6 +102,7 @@ Wichtige Meldungen der App:
 | `login failed` | falsches Passwort oder unbekannte E-Mail (mit IP) |
 | `oidc login failed` | Microsoft-Anmeldung abgelehnt (Grund: `state`, `callback`, `domain`, `unknown_user`, `inactive`) |
 | `weekly reminder for …: x/y mails sent` | Wochen-Erinnerung verschickt |
+| `photos: x/y users with photo …` | täglicher Abgleich der Profilbilder |
 | `retention: deleted …` | tägliches Löschen nach den Fristen (Anzahl Buchungen, Feiertage, Benutzer) |
 | `… mail to … failed` | Mailversand fehlgeschlagen (Graph-Fehler im Text) |
 | `scim request` / `scim response` | nur mit `SCIM_DEBUG=true` |

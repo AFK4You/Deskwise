@@ -35,6 +35,7 @@ Die App ist **zustandslos**: Sitzungen, Einstellungen und Live-Update-Ereignisse
 | `server/src/settings.ts` | Einstellungen in der Datenbank, Verschlüsselung von Secrets |
 | `server/src/m365.ts`, `notify.ts` | Microsoft Graph, Erinnerungs- und Konflikt-Mails |
 | `server/src/retention.ts` | Löschfristen (Datenschutz) |
+| `server/src/photos.ts` | Profilbilder aus Entra (Graph) |
 | `server/src/recurring.ts` | Serien: Einträge erzeugen, Konflikte, Nachrücken |
 | `server/src/https.ts` | Nur-HTTPS-Prüfung mit Fehlerseite |
 | `server/migrations/*.sql` | Datenbankschema, wird beim Start der Reihe nach angewendet |
@@ -53,6 +54,8 @@ Die App ist **zustandslos**: Sitzungen, Einstellungen und Live-Update-Ereignisse
 | `holidays` | Feiertage |
 | `sessions` | Anmeldungen (nur SHA-256 der Session-ID), Ablaufzeit |
 | `api_keys` | Screen-Keys und SCIM-Tokens (nur SHA-256), Bereich (`screen`/`scim`), zuletzt benutzt |
+| `series_conflicts` | Serien-Halbtage ohne Platz, über die schon per Mail informiert wurde |
+| `user_photos` | Profilbilder aus Entra (96×96, mit Hash als Version für den Browser-Cache) |
 | `settings` | Einstellungen aus der Oberfläche (Microsoft 365, Erinnerung) als JSON; Secrets AES-256-GCM-verschlüsselt |
 | `scim_groups`, `scim_group_members` | von Entra übertragene Gruppen |
 | `schema_migrations` | angewendete Migrationen |
@@ -61,15 +64,18 @@ Wichtige Regeln, die **die Datenbank** erzwingt:
 
 - Eindeutiger Index auf `bookings (desk_id, day, slot)`: ein Platz kann pro Halbtag nur einmal vergeben werden – auch bei gleichzeitigen Klicks.
 - `status = 'office'` ist Voraussetzung für einen Platz.
-- Wird ein Platz gelöscht, wird die Buchung zu „Büro ohne Platz“; wird eine Person gelöscht, verschwinden ihre Buchungen.
+- Serien mit Status „Büro“ brauchen einen Platz (`recurring_rules_office_desk`). Für Buchungen prüft das die API: „Büro“ ohne Platz wird abgelehnt. Nur vergangene Buchungen eines später gelöschten Platzes stehen noch als „Büro“ ohne Platz in der Datenbank.
+- Wird ein Platz gelöscht, entfernt die Verwaltung vorher zukünftige Buchungen darauf und beendet Serien mit diesem Platz (mit Mail an die Betroffenen); wird eine Person gelöscht, verschwinden ihre Buchungen und ihr Profilbild (`user_photos`).
 
 ## Serien
 
 `recurring_rules` werden vom Job `runRecurring` (stündlich und nach Änderungen) in echte `bookings` übersetzt, bis `heute + RECURRING_WEEKS_AHEAD` Wochen:
 
-1. **Eintragen** in der Reihenfolge des Alters der Serien (`created_at`) mit `ON CONFLICT DO NOTHING` – bestehende Einträge (manuell oder Serie) werden nie überschrieben; ist der Platz belegt, gewinnt so immer die **ältere** Serie, die jüngere wird ohne Platz eingetragen.
+1. **Eintragen** in der Reihenfolge des Alters der Serien (`created_at`) mit `ON CONFLICT DO NOTHING` – bestehende Einträge (manuell oder Serie) werden nie überschrieben; ist der Platz belegt, gewinnt so immer die **ältere** Serie, bei der jüngeren bleibt der Halbtag **leer**.
 2. **Kürzen**: Serieneinträge jenseits des Horizonts werden entfernt.
-3. **Nachrücken**: Serientage ohne Platz, deren Serie einen Platz hat, bekommen ihn, sobald er frei ist – älteste Serie zuerst.
+3. **Nachrücken**: Weil leere Serientage bei jedem Lauf erneut versucht werden, rückt eine wartende Serie automatisch nach, sobald ihr Platz frei ist – älteste Serie zuerst. Das läuft nach jeder Änderung an Buchungen (`afterBookingsChanged`).
+
+Leere Serien-Halbtage („blockiert“) werden nicht gespeichert, sondern berechnet (`blockedSlots`: Serientag mit Status Büro, kein Feiertag, kein Eintrag der Person). `series_conflicts` merkt sich nur, über welche davon die Person schon per Mail informiert wurde.
 
 Feiertage werden übersprungen. Ein manuell geänderter Tag verliert den Bezug zur Serie (`rule_id = null`); wird er gelöscht, trägt die Serie ihn wieder ein.
 
@@ -105,4 +111,5 @@ Details zu allen Schutzmaßnahmen: [SECURITY.md](../SECURITY.md).
 | Serien | stündlich + nach Änderungen | eintragen, kürzen, nachrücken |
 | Sessions | stündlich | abgelaufene Sitzungen löschen |
 | Löschfristen | täglich (stündlich geprüft) | alte Buchungen/Feiertage und lange inaktive Benutzer endgültig löschen (`retention.ts`) |
+| Profilbilder | täglich (stündlich geprüft), wenn eingeschaltet | Bilder aller aktiven Benutzer aus Entra abgleichen (`photos.ts`) |
 | Benachrichtigungen | alle 5 Minuten | Wochen-Erinnerung (einmal pro Woche), Konflikt-Mails; nur eine Instanz gleichzeitig (Advisory Lock) |

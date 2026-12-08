@@ -51,6 +51,7 @@ export function useLiveUpdates(enabled: boolean) {
         const evt = JSON.parse(msg.data);
         if (evt.type === 'meta') {
           qc.invalidateQueries({ queryKey: ['meta'] });
+          qc.invalidateQueries({ queryKey: ['me'] });
           qc.invalidateQueries({ queryKey: ['week'] });
         } else if (evt.type === 'bookings') {
           const weeks = new Set<string>((evt.days as string[]).map(mondayOf));
@@ -92,7 +93,6 @@ export function useSaveBooking() {
               status: input[slot].status,
               desk_id: input[slot].status === 'office' ? input[slot].deskId : null,
               recurring: false,
-              desk_lost: false,
             })),
           );
         qc.setQueryData<Week>(['week', w], { ...prev, bookings: [...keep, ...added] });

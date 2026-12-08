@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, XCircle, KeyRound, Mail, LogIn, Users, BellRing, Plug, Trash2, Plus } from 'lucide-react';
+import { CheckCircle2, XCircle, KeyRound, Mail, LogIn, Users, BellRing, Plug, Trash2, Plus, ImageIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import { Button, CopyField, Modal, Select, Toggle, inputCls } from '../../components/ui';
 import { dateTime } from '../../lib/dates';
@@ -18,7 +18,11 @@ type M365 = {
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
+  photos: boolean;
+  photosLastSync: string | null;
+  photosLastResult: PhotoResult | null;
 };
+type PhotoResult = { users: number; withPhoto: number; changed: number; failed: number; error: string | null };
 type Reminder = { enabled: boolean; weekday: number; time: string; week: 'next' | 'current'; lastSentWeek: string | null };
 type Info = { m365: M365; reminder: Reminder; reminderWeek: string; redirectUri: string; scimUrl: string; publicUrl: string; localAuth: boolean };
 type ApiKey = { id: number; name: string; prefix: string; scope: string; created_at: string; last_used_at: string | null };
@@ -97,6 +101,7 @@ export function M365Tab() {
         mailEnabled: form.mailEnabled,
         mailFrom: form.mailFrom,
         conflictMails: form.conflictMails,
+        photos: form.photos,
       },
     }).then(() => set({ clientSecret: '', clientSecretSet: form.clientSecretSet || Boolean(form.clientSecret) }));
   const saveReminder = () => api('/api/admin/reminder', { method: 'PUT', body: { enabled: rem.enabled, weekday: rem.weekday, time: rem.time, week: rem.week } });
@@ -227,11 +232,47 @@ export function M365Tab() {
         </Note>
       </Section>
 
+      <Section icon={<ImageIcon size={18} />} title="Profilbilder" right={<Toggle checked={form.photos} onChange={(v) => set({ photos: v })} label="aktiv" />}>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Zeigt die Profilbilder aus Entra ID in der Wochenübersicht, auf dem Office-Screen und in der Verwaltung. Deskwise holt sie über Microsoft Graph (kleine
+          Version, 96×96) einmal täglich und bei neuen Benutzern sofort. Ohne Bild erscheinen die Initialen.
+        </p>
+        <Note tone="warn">
+          Benötigt die Graph-<b>Anwendungsberechtigung ProfilePhoto.Read.All</b> mit Administratorzustimmung. Ausschalten löscht alle gespeicherten Bilder.
+        </Note>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {form.photosLastSync
+            ? `Zuletzt abgeglichen am ${dateTime(form.photosLastSync)}${
+                form.photosLastResult ? `: ${form.photosLastResult.withPhoto} von ${form.photosLastResult.users} Benutzern mit Bild` : ''
+              }${form.photosLastResult?.error ? ` – Fehler: ${form.photosLastResult.error}` : ''}.`
+            : 'Noch nicht abgeglichen.'}
+        </p>
+        <div>
+          <Button
+            variant="outline"
+            disabled={Boolean(busy)}
+            onClick={() => {
+              if (!form.photos && info.m365.photos && !confirm('Profilbilder ausschalten und alle gespeicherten Bilder löschen?')) return;
+              run('photos', async () => {
+                await saveM365();
+                if (!form.photos) return 'Gespeichert – Profilbilder sind aus.';
+                const r = await api<PhotoResult>('/api/admin/m365/photos/sync', { method: 'POST' });
+                set({ photosLastSync: new Date().toISOString(), photosLastResult: r });
+                if (r.error) throw new Error(`Abgleich mit Fehler: ${r.error}`);
+                return `Abgeglichen: ${r.withPhoto} von ${r.users} Benutzern haben ein Bild (${r.changed} neu oder geändert).`;
+              });
+            }}
+          >
+            {form.photos ? 'Speichern & jetzt abgleichen' : 'Speichern'}
+          </Button>
+        </div>
+      </Section>
+
       <Section icon={<Mail size={18} />} title="E-Mail über Microsoft 365" right={<Toggle checked={form.mailEnabled} onChange={(v) => set({ mailEnabled: v })} label="aktiv" />}>
         <Field label="Absender-Postfach (z. B. ein freigegebenes Postfach)">
           <input className={inputCls} type="email" value={form.mailFrom} onChange={(e) => set({ mailFrom: e.target.value })} placeholder="deskwise@firma.de" />
         </Field>
-        <Toggle checked={form.conflictMails} onChange={(v) => set({ conflictMails: v })} label="Mail, wenn eine Serie ihren Platz an einem Tag nicht bekommt" />
+        <Toggle checked={form.conflictMails} onChange={(v) => set({ conflictMails: v })} label="Mails, wenn eine Serie ihren Platz an einem Tag nicht bekommt oder ein gebuchter Platz gelöscht wird" />
         <div>
           <Button
             variant="outline"

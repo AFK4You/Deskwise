@@ -57,7 +57,7 @@ Mit SCIM legt Deskwise Teams automatisch aus dem Entra-Feld **Abteilung** an. Be
 - **Raum anlegen**: Name (z. B. „Office 21“), optional Ort/Etage, Anzahl Plätze – die Plätze werden als 01, 02, … angelegt.
 - **+ Platz**: einzelnen Platz mit eigener Bezeichnung hinzufügen.
 - **an/aus**: Platz deaktivieren (z. B. defekt, umgebaut). Deaktivierte Plätze sind nicht mehr buchbar; bestehende Buchungen bleiben sichtbar.
-- **Löschen** (Papierkorb): entfernt den Platz bzw. Raum samt Plätzen. Buchungen darauf werden zu „Büro ohne festen Platz“, Stammplätze darauf werden geleert.
+- **Löschen** (Papierkorb): entfernt den Platz bzw. Raum samt Plätzen. Weil „Büro“ immer einen Platz braucht, werden dabei **zukünftige Buchungen auf diesen Plätzen entfernt** und **Serien mit diesen Plätzen beendet**; die Betroffenen bekommen eine Mail (wenn Mails eingerichtet sind). Die Rückfrage nennt vorher, wie viele Buchungen und Serien betroffen sind. Vergangene Buchungen bleiben als „Büro“ ohne Platzangabe stehen, Stammplätze auf gelöschten Plätzen werden geleert.
 
 Tipp: Lieber deaktivieren als löschen, wenn ein Platz nur vorübergehend wegfällt.
 
@@ -94,7 +94,8 @@ Unter **Microsoft 365** verbindest du Deskwise mit Entra ID. Ausführliche Schri
 | App-Registrierung | Verzeichnis-ID, Anwendungs-ID, Clientschlüssel (wird verschlüsselt gespeichert und nie wieder angezeigt). **Speichern & Verbindung testen** prüft Tenant, Secret und Mail-Berechtigung. |
 | Anmeldung (SSO) | an/aus, Button-Text, erlaubte E-Mail-Domains, Werte der App-Rollen für Admin und Benutzer. Bei aktivem SSO können sich nur noch Admins lokal mit Passwort anmelden (Notzugang). |
 | Benutzer-Provisioning (SCIM) | Mandanten-URL und **Token erzeugen** für Entra; Zeitpunkt der letzten SCIM-Anfrage. |
-| E-Mail | Absender-Postfach, Mails bei Platzkonflikten an/aus, **Test-Mail an mich**. |
+| Profilbilder | an/aus, **Speichern & jetzt abgleichen**, letzter Abgleich. Holt die Bilder aus Entra (täglich und bei neuen Benutzern sofort); braucht die Graph-Berechtigung `ProfilePhoto.Read.All`. Ausschalten löscht alle gespeicherten Bilder. |
+| E-Mail | Absender-Postfach, Mails bei Platzkonflikten und gelöschten Plätzen an/aus, **Test-Mail an mich**. |
 | Wochen-Erinnerung | an/aus, Wochentag, Uhrzeit, kommende oder laufende Woche, **Vorschau an mich senden**. Geht nur an Adressen der erlaubten Domains und nie zweimal für dieselbe Woche. |
 
 ## Datenschutz und Löschfristen

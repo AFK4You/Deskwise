@@ -127,13 +127,18 @@ export function BookingDialog({
     onClose();
   };
 
+  // "Büro" always needs a desk
+  const missingDesk = (am.status === 'office' && !am.deskId) || (pm.status === 'office' && !pm.deskId);
+  const freeDesks = (meta?.rooms ?? []).reduce((n, r) => n + r.desks.filter((d) => d.active && !occupiedBy(d.id)).length, 0);
+
   const submit = () => {
-    if (conflicts.length) return;
+    if (conflicts.length || missingDesk) return;
     save.mutate(
       { userId: target.userId, days, am, pm, repeatWeekly: repeat },
       {
         onSuccess: (res) => {
-          if (res.conflicts > 0) onToast(`Serie gespeichert – an ${res.conflicts} Tag(en) ist der Platz durch eine ältere Serie belegt (Büro ohne festen Platz). Wird er frei, rückst du automatisch nach.`);
+          if (res.conflicts > 0)
+            onToast(`Serie gespeichert – an ${res.conflicts} ${res.conflicts === 1 ? 'Tag ist' : 'Tagen ist'} der Platz schon belegt, dort ist nichts eingetragen. Wird er frei, trägt die Serie dich automatisch ein.`);
           else if (repeat) onToast('Wöchentliche Serie gespeichert');
         },
         onError: (e) => onToast((e as Error).message, 'error'),
@@ -171,7 +176,7 @@ export function BookingDialog({
           <Button variant="ghost" onClick={onClose}>
             Abbrechen
           </Button>
-          <Button onClick={submit} disabled={save.isPending || conflicts.length > 0}>
+          <Button onClick={submit} disabled={save.isPending || conflicts.length > 0 || missingDesk} title={missingDesk ? 'Bitte einen Platz wählen' : undefined}>
             <Check size={16} /> Speichern
           </Button>
         </>
@@ -226,14 +231,14 @@ export function BookingDialog({
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <Armchair size={16} /> Platz wählen
             </h3>
-            <button
-              type="button"
-              onClick={() => setActive({ status: 'office', deskId: null })}
-              className={`rounded-lg px-2 py-1 text-xs font-medium ${active.deskId === null ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-            >
-              Ohne festen Platz
-            </button>
+            {active.deskId === null && <span className="text-xs font-medium text-rose-600 dark:text-rose-400">Pflicht für „Büro“</span>}
           </div>
+          {freeDesks === 0 && (
+            <div className="mb-3 flex gap-2 rounded-lg bg-rose-50 dark:bg-rose-500/15 px-3 py-2 text-sm text-rose-800 dark:text-rose-200">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              <span>An {days.length === 1 ? 'diesem Tag' : 'den gewählten Tagen'} ist kein Platz frei – „Büro“ ist nur mit Platz möglich.</span>
+            </div>
+          )}
           {defaultDeskId && defaultTaken.length > 0 && active.deskId !== defaultDeskId && (
             <div className="mb-3 flex gap-2 rounded-lg bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />

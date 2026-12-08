@@ -44,6 +44,7 @@ Unterstützt wird jeweils der aktuelle Stand von `main`.
 - `SESSION_SECRET` muss im Produktivbetrieb mindestens 32 Zeichen haben.
 - Die Datenbank ist nur im internen Compose-Netz erreichbar, ihr Port wird nie veröffentlicht.
 - **Datensparsamkeit**: vergangene Buchungen und inaktive Benutzer werden nach einstellbaren Fristen automatisch endgültig gelöscht (Standard 3 Monate bzw. 90 Tage).
+- **Profilbilder** (optional) werden nur mit `ProfilePhoto.Read.All` gelesen, klein (96×96) gespeichert und nur an angemeldete Benutzer ausgeliefert; der Office-Screen-Key bekommt nur Bilder der Personen, die heute im Büro sind. Ausschalten löscht alle Bilder.
 - Mails gehen nur an Adressen der erlaubten Domains. Der Mailversand der App lässt sich in Exchange auf ein einziges Absender-Postfach beschränken ([docs/entra.md](docs/entra.md)).
 
 ### Verfügbarkeit / Missbrauch

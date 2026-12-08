@@ -7,7 +7,7 @@ import { useDeskLabels, useMeta, useWeek } from '../lib/queries';
 import { STATUS, STATUS_ORDER } from '../lib/status';
 import { Cell } from '../components/Cell';
 import { BookingDialog, type DialogTarget } from '../components/BookingDialog';
-import { Button, Select, Toast, Toggle, inputCls } from '../components/ui';
+import { Avatar, Button, Select, Toast, Toggle, inputCls } from '../components/ui';
 
 function usePersisted<T>(key: string, initial: T) {
   const [v, setV] = useState<T>(() => {
@@ -62,6 +62,14 @@ export function WeekPage({ me }: { me: Me }) {
     return m;
   }, [week]);
   const get = (u: number, d: string, s: 'am' | 'pm') => index.get(`${u}|${d}|${s}`);
+  /** Hint for series half-days left empty because the desk is taken (only while still empty) */
+  const blockedHint = (u: number, d: string) => {
+    const list = (week?.blocked ?? []).filter((b) => b.user_id === u && b.day === d && !get(u, d, b.slot));
+    if (!list.length) return undefined;
+    const l = desks.get(list[0].desk_id);
+    const when = list.length === 2 ? '' : list[0].slot === 'am' ? ' am Vormittag' : ' am Nachmittag';
+    return `Der Serienplatz${l ? ` ${l.room} · ${l.desk}` : ''} ist${when} schon belegt – deshalb ist nichts eingetragen. Wird er frei, trägt die Serie automatisch ein.`;
+  };
   const holidays = useMemo(() => new Map((week?.holidays ?? []).map((h) => [h.day, h.name])), [week]);
   const teamName = useMemo(() => new Map((meta?.teams ?? []).map((t) => [t.id, t.name])), [meta]);
   const totalDesks = useMemo(() => (meta?.rooms ?? []).reduce((n, r) => n + r.desks.filter((d) => d.active).length, 0), [meta]);
@@ -215,8 +223,13 @@ export function WeekPage({ me }: { me: Me }) {
                 return (
                   <tr key={u.id} className={self ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/50'}>
                     <td className={`sticky left-0 z-10 border-b border-slate-100 dark:border-slate-800 px-3 sm:px-4 py-1.5 ${self ? 'bg-indigo-50 dark:bg-indigo-500/15' : 'bg-white dark:bg-slate-900'}`}>
-                      <div className={`truncate text-sm font-medium ${self ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-200'}`}>{u.name}</div>
-                      {u.team_id && <div className="truncate text-[11px] text-slate-400 dark:text-slate-500">{teamName.get(u.team_id)}</div>}
+                      <div className="flex items-center gap-2.5">
+                        <Avatar user={u} className="hidden h-8 w-8 text-[11px] sm:flex" />
+                        <div className="min-w-0">
+                          <div className={`truncate text-sm font-medium ${self ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-800 dark:text-slate-200'}`}>{u.name}</div>
+                          {u.team_id && <div className="truncate text-[11px] text-slate-400 dark:text-slate-500">{teamName.get(u.team_id)}</div>}
+                        </div>
+                      </div>
                     </td>
                     {week.days.map((d) => (
                       <td key={d} className={`border-b border-slate-100 dark:border-slate-800 px-1 py-1.5 ${d === week.today ? 'bg-indigo-50/40 dark:bg-indigo-500/10' : ''}`}>
@@ -226,6 +239,7 @@ export function WeekPage({ me }: { me: Me }) {
                           holiday={holidays.get(d)}
                           desks={desks}
                           emptyHint={u.id === me.id ? '+ eintragen' : undefined}
+                          blocked={blockedHint(u.id, d)}
                           onClick={canEdit(u.id) ? () => setDialog({ userId: u.id, userName: u.name, day: d }) : undefined}
                         />
                       </td>

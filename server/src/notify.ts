@@ -3,11 +3,12 @@ import { config } from './config.js';
 import { addDays, isoWeekday, mondayOf, today } from './dates.js';
 import { getSettings, updateSettings } from './settings.js';
 import { mailConfigured, sendMail } from './m365.js';
-import { RULE_DESK } from './recurring.js';
+import { blockedSlots } from './recurring.js';
 
 // Mail notifications via Microsoft Graph:
 //  - weekly reminder to people with days still missing in the target week
-//  - series days that lost their desk to an older series
+//  - series days left empty because their desk is taken
+//  - bookings and series removed because an admin deleted their desk
 
 const NOTIFY_LOCK = 72_011_002;
 const WEEKDAY_SHORT = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -109,49 +110,101 @@ async function runReminder(log: (msg: string) => void) {
   log(`weekly reminder for ${monday}: ${sent}/${recipients.length} mails sent`);
 }
 
-// ---------------------------------------------------------------- series lost their desk
+// ---------------------------------------------------------------- series days without their desk
 
 async function runConflictMails(log: (msg: string) => void) {
   const m = await getSettings('m365');
   if (!m.conflictMails || !(await mailConfigured())) return;
-  const rows = await sql<{ user_id: number; name: string; email: string; day: string; slot: string; room: string; desk: string; weekday: number }[]>`
-    select b.user_id, u.name, u.email, b.day, b.slot, ro.name as room, d.name as desk, r.weekday
-    from bookings b
-    join recurring_rules r on r.id = b.rule_id
-    join users u on u.id = b.user_id and u.active and u.planning
-    join desks d on d.id = ${RULE_DESK}
-    join rooms ro on ro.id = d.room_id
-    where b.day >= ${today()} and b.status = 'office' and b.desk_id is null and not b.conflict_notified
-    order by b.user_id, b.day, b.slot`;
-  type Row = (typeof rows)[number];
-  const byUser = new Map<number, Row[]>();
-  for (const r of rows) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
-  for (const list of byUser.values()) {
-    const u = list[0];
-    const markNotified = () => sql`
-      update bookings set conflict_notified = true
-      where user_id = ${u.user_id} and day in ${sql(list.map((x) => x.day))} and desk_id is null and rule_id is not null`;
+  const blocked = await blockedSlots();
+  const known = await sql<{ rule_id: number; day: string; slot: string }[]>`
+    select rule_id, day, slot from series_conflicts where day >= ${today()}`;
+  const key = (x: { rule_id: number; day: string; slot: string }) => `${x.rule_id}|${x.day}|${x.slot}`;
+  const seen = new Set(known.map(key));
+  const fresh = blocked.filter((b) => !seen.has(key(b)));
+  // Days that got their desk in the meantime: forget them, so a new conflict is reported again
+  const current = new Set(blocked.map(key));
+  for (const k of known.filter((x) => !current.has(key(x)))) {
+    await sql`delete from series_conflicts where rule_id = ${k.rule_id} and day = ${k.day} and slot = ${k.slot}`;
+  }
+  if (!fresh.length) return;
+
+  const users = await sql<{ id: number; name: string; email: string }[]>`
+    select id, name, email from users where id in ${sql([...new Set(fresh.map((b) => b.user_id))])}`;
+  const desks = await deskNames([...new Set(fresh.map((b) => b.desk_id))]);
+  for (const u of users) {
+    const list = fresh.filter((b) => b.user_id === u.id);
+    const markNotified = async () => {
+      for (const b of list) {
+        await sql`insert into series_conflicts (rule_id, day, slot) values (${b.rule_id}, ${b.day}, ${b.slot}) on conflict do nothing`;
+      }
+    };
     if (!(await allowedRecipient(u.email))) {
       await markNotified();
       continue;
     }
     const days = [...new Set(list.map((x) => x.day))];
-    const places = [...new Set(list.map((x) => `${x.room} · Platz ${x.desk}`))];
+    const places = [...new Set(list.map((x) => desks.get(x.desk_id) ?? 'dein Serienplatz'))];
     try {
       await sendMail({
         to: u.email,
         subject: `Deskwise: Dein Serienplatz ist an ${days.length} ${days.length === 1 ? 'Tag' : 'Tagen'} belegt`,
         html: layout(
           `Hallo ${firstName(u.name)},`,
-          `<p style="margin:0 0 12px">deine Serie am <b>${WEEKDAY_LONG[u.weekday]}</b> bucht <b>${esc(places.join(', '))}</b>. An folgenden Tagen hat eine ältere Serie diesen Platz:</p>
+          `<p style="margin:0 0 12px">deine Serie bucht <b>${esc(places.join(', '))}</b>. An folgenden Tagen ist dieser Platz schon vergeben:</p>
 <p style="margin:0 0 12px;font-weight:600">${days.map(dayLabel).join(' · ')}</p>
-<p style="margin:0">Du bist dort als <b>Büro ohne festen Platz</b> eingetragen. Wird der Platz frei, rückst du automatisch nach. Du kannst auch einen anderen Platz buchen.</p>`,
+<p style="margin:0">Für diese Tage ist <b>nichts eingetragen</b>. Wird der Platz frei, trägt dich die Serie automatisch ein. Du kannst auch einen anderen Platz buchen.</p>`,
           { href: `${config.publicUrl}/?w=${mondayOf(days[0])}`, label: 'In Deskwise ansehen' },
         ),
       });
       await markNotified();
     } catch (err) {
       log(`conflict mail to ${u.email} failed: ${(err as Error).message}`);
+    }
+  }
+}
+
+async function deskNames(ids: number[]) {
+  if (!ids.length) return new Map<number, string>();
+  const rows = await sql<{ id: number; label: string }[]>`
+    select d.id, ro.name || ' · Platz ' || d.name as label from desks d join rooms ro on ro.id = d.room_id where d.id in ${sql(ids)}`;
+  return new Map(rows.map((r) => [r.id, r.label]));
+}
+
+// ---------------------------------------------------------------- desk deleted by an admin
+
+export type RemovedBooking = { user_id: number; day: string; desk: string };
+export type EndedRule = { user_id: number; weekday: number; desk: string };
+
+/** Tells everyone affected that bookings and series on deleted desks were removed. */
+export async function sendDeskRemovedMails(bookings: RemovedBooking[], rules: EndedRule[], log: (msg: string) => void) {
+  const m = await getSettings('m365');
+  if (!m.conflictMails || !(await mailConfigured())) return;
+  const ids = [...new Set([...bookings.map((b) => b.user_id), ...rules.map((r) => r.user_id)])];
+  if (!ids.length) return;
+  const users = await sql<{ id: number; name: string; email: string }[]>`
+    select id, name, email from users where active and id in ${sql(ids)}`;
+  for (const u of users) {
+    if (!(await allowedRecipient(u.email))) continue;
+    const days = [...new Set(bookings.filter((b) => b.user_id === u.id).map((b) => b.day))].sort();
+    const ended = rules.filter((r) => r.user_id === u.id);
+    const places = [...new Set([...bookings.filter((b) => b.user_id === u.id).map((b) => b.desk), ...ended.map((r) => r.desk)])];
+    const parts = [
+      `<p style="margin:0 0 12px"><b>${esc(places.join(', '))}</b> gibt es nicht mehr.</p>`,
+      days.length ? `<p style="margin:0 0 12px">Deine Buchungen darauf wurden entfernt: <b>${days.map(dayLabel).join(' · ')}</b></p>` : '',
+      ended.length ? `<p style="margin:0 0 12px">Deine Serie am <b>${ended.map((r) => WEEKDAY_LONG[r.weekday]).join(', ')}</b> wurde beendet.</p>` : '',
+      `<p style="margin:0">Bitte buche dir einen anderen Platz.</p>`,
+    ];
+    try {
+      await sendMail({
+        to: u.email,
+        subject: 'Deskwise: Dein Platz wurde entfernt',
+        html: layout(`Hallo ${firstName(u.name)},`, parts.join('\n'), {
+          href: `${config.publicUrl}/${days[0] ? `?w=${mondayOf(days[0])}` : ''}`,
+          label: 'Neuen Platz buchen',
+        }),
+      });
+    } catch (err) {
+      log(`desk removed mail to ${u.email} failed: ${(err as Error).message}`);
     }
   }
 }

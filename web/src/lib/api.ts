@@ -28,7 +28,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
 export type Status = 'office' | 'home' | 'vacation' | 'out' | 'absent' | 'holiday' | 'school' | 'unknown';
 export type Slot = 'am' | 'pm';
 
-export type Me = { id: number; email: string; name: string; role: 'user' | 'admin'; team_id: number | null; default_desk_id: number | null; planning: boolean };
+/** photo: version of the profile photo from Entra (null = initials) */
+export type Me = { id: number; email: string; name: string; role: 'user' | 'admin'; team_id: number | null; default_desk_id: number | null; planning: boolean; photo: string | null };
 export type Team = { id: number; name: string };
 export type Desk = { id: number; room_id: number; name: string; active: boolean };
 export type Room = { id: number; name: string; location: string | null; sort: number; desks: Desk[] };
@@ -40,10 +41,10 @@ export type Booking = {
   status: Status;
   desk_id: number | null;
   recurring: boolean;
-  /** Series day whose desk is taken by an older series (office without desk until it is free) */
-  desk_lost?: boolean;
 };
-export type WeekUser = { id: number; name: string; team_id: number | null; default_desk_id: number | null };
+/** Series half-day left empty because the series' desk is taken (by an older series or a booking) */
+export type Blocked = { user_id: number; day: string; slot: Slot; desk_id: number };
+export type WeekUser = { id: number; name: string; team_id: number | null; default_desk_id: number | null; photo: string | null };
 export type Week = {
   start: string;
   days: string[];
@@ -51,6 +52,7 @@ export type Week = {
   users: WeekUser[];
   bookings: Booking[];
   holidays: { day: string; name: string }[];
+  blocked: Blocked[];
 };
 export type Rule = {
   id: number;
@@ -61,6 +63,7 @@ export type Rule = {
   pm_status: Status;
   pm_desk_id: number | null;
   valid_from: string;
-  lost_days: number;
+  /** Days on which the series' desk is taken – nothing is entered there */
+  blocked_days: string[];
 };
 export type SlotValue = { status: Status; deskId: number | null };

@@ -5,7 +5,7 @@ import { api, type Me } from '../lib/api';
 import { useDeskLabels, useMeta } from '../lib/queries';
 import { DeskSelect } from '../components/DeskSelect';
 import { dateTime, dayLong } from '../lib/dates';
-import { Button, CopyField, Modal, Select, Toast, inputCls } from '../components/ui';
+import { Avatar, Button, CopyField, Modal, Select, Toast, inputCls } from '../components/ui';
 import { Field, card, useAdminMutation } from './admin/shared';
 import { M365Tab } from './admin/M365Tab';
 import { RetentionTab } from './admin/RetentionTab';
@@ -14,6 +14,7 @@ type AdminUser = {
   id: number;
   email: string;
   name: string;
+  photo: string | null;
   team_id: number | null;
   default_desk_id: number | null;
   role: 'user' | 'admin';
@@ -100,6 +101,7 @@ function UsersTab({ me }: { me: Me }) {
       <div className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
         {shown.map((u) => (
           <div key={u.id} className={`flex items-center gap-3 px-4 py-2.5 ${u.active ? '' : 'opacity-50'}`}>
+            <Avatar user={u} className="h-9 w-9 text-xs" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">
                 {u.name}
@@ -268,6 +270,15 @@ function RoomsTab() {
   const { data: meta } = useMeta();
   const mut = useAdminMutation();
   const [room, setRoom] = useState({ name: '', location: '', desks: 4 });
+  // Deleting removes future bookings and series on the desk(s) – say how many before asking
+  const confirmDelete = async (what: string, query: string, path: string) => {
+    const c = await api<{ bookings: number; series: number }>(`/api/admin/desks/impact?${query}`);
+    const impact =
+      c.bookings || c.series
+        ? `\n\nDabei werden ${c.bookings} zukünftige Buchung(en) entfernt und ${c.series} Serie(n) beendet. Die Betroffenen bekommen eine Mail (wenn Mails eingerichtet sind).`
+        : '';
+    if (confirm(`${what} löschen?${impact}`)) mut.mutate({ path, method: 'DELETE' });
+  };
   return (
     <>
       <form
@@ -315,7 +326,7 @@ function RoomsTab() {
               </Button>
               <Button
                 variant="danger"
-                onClick={() => confirm(`Raum „${r.name}“ inkl. aller Plätze löschen?`) && mut.mutate({ path: `/api/admin/rooms/${r.id}`, method: 'DELETE' })}
+                onClick={() => void confirmDelete(`Raum „${r.name}“ inkl. aller Plätze`, `roomId=${r.id}`, `/api/admin/rooms/${r.id}`)}
               >
                 <Trash2 size={15} />
               </Button>
@@ -337,7 +348,7 @@ function RoomsTab() {
                   <button
                     title="Löschen"
                     className="rounded p-0.5 text-slate-300 dark:text-slate-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600"
-                    onClick={() => confirm(`Platz ${d.name} löschen?`) && mut.mutate({ path: `/api/admin/desks/${d.id}`, method: 'DELETE' })}
+                    onClick={() => void confirmDelete(`Platz ${d.name}`, `deskId=${d.id}`, `/api/admin/desks/${d.id}`)}
                   >
                     <Trash2 size={13} />
                   </button>

@@ -22,7 +22,7 @@
 ### Planung
 
 - **Wochenübersicht** aller Mitarbeitenden (Mo–Fr) mit KW-Navigation (auch per ← / →), die eigene Zeile steht immer oben
-- Status **Büro** (mit oder ohne festen Platz), **Homeoffice**, **Urlaub**, **Außer Haus**, **Abwesend**, **Schule**, **Feiertag**, **Unbekannt**
+- Status **Büro** (immer mit Platz), **Homeoffice**, **Urlaub**, **Außer Haus**, **Abwesend**, **Schule**, **Feiertag**, **Unbekannt**
 - **Halbe Tage**: Vormittag und Nachmittag getrennt, z. B. vormittags Homeoffice, nachmittags Büro
 - **Mehrere Tage auf einmal** setzen und **wöchentlich wiederholen** (Serien, Übersicht unter „Serien“)
 - **Einträge löschen**: danach gilt wieder die Serie bzw. der Feiertag, sonst ist der Tag leer
@@ -35,11 +35,13 @@
 - **Räume und Plätze** mit Live-Belegung; die Datenbank verhindert Doppelbuchungen eines Platzes garantiert
 - **Raumansicht**: welcher Platz ist wann frei, direkt aus der Ansicht buchen
 - **Stammplatz** im Profil: wird beim Buchen von „Büro“ vorausgewählt; ist er belegt, sagt Deskwise von wem
-- **Serien mit festem Platz**: wollen zwei Serien denselben Platz, hat die ältere Vorrang; die jüngere wird markiert, per Mail informiert und rückt automatisch nach, sobald der Platz frei wird
+- **Büro nur mit Platz**: wer ins Büro kommt, hat einen Platz – ist keiner frei, lässt sich „Büro“ nicht wählen
+- **Serien mit festem Platz**: ist der Platz an einem Tag schon vergeben (z. B. durch eine ältere Serie), bleibt der Tag leer und markiert, die Person bekommt eine Mail und wird automatisch eingetragen, sobald der Platz frei wird
+- **Profilbilder** aus Entra ID in Wochenübersicht, Kopfzeile, Verwaltung und auf dem Office-Screen (optional)
 
 ### Office-Screen
 
-- **`/screen`**: Vollbildanzeige „Heute im Büro“ für einen Bildschirm im Hochformat (9:16) – alphabetisch, mit Raum und Platz, Vormittag/Nachmittag, großer Uhr
+- **`/screen`**: Vollbildanzeige „Heute im Büro“ für einen Bildschirm im Hochformat (9:16) – alphabetisch, mit Profilbild, Raum und Platz, Vormittag/Nachmittag, großer Uhr
 - ohne Benutzer-Login, per **API-Key** aus der Verwaltung; passt die Schriftgröße automatisch an die Anzahl der Personen an
 
 ### Verwaltung

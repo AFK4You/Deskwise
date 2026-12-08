@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, CalendarDays, Repeat, Settings, UserRound, Sun, Moon, Monitor } from 'lucide-react';
+import { LogOut, CalendarDays, Repeat, Settings, Sun, Moon, Monitor } from 'lucide-react';
 import { useTheme, type Theme } from '../lib/theme';
 import { api, type Me } from '../lib/api';
 import { useDeskLabels, useMeta } from '../lib/queries';
 import { ProfileDialog } from './ProfileDialog';
+import { Avatar } from './ui';
 
 export function Logo() {
   return (
@@ -75,7 +76,7 @@ export function Layout({ me }: { me: Me }) {
                   {defaultDesk && ` · ${defaultDesk.room} · ${defaultDesk.desk}`}
                 </span>
               </span>
-              <UserRound size={18} className="md:hidden" />
+              <Avatar user={me} className="h-8 w-8 text-xs" />
             </button>
             <button
               onClick={() => setTheme(THEMES[theme].next)}

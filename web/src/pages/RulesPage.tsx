@@ -27,7 +27,7 @@ export function RulesPage({ me }: { me: Me }) {
     <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
       <h1 className="mb-1 text-xl font-semibold">Regelmäßige Buchungen</h1>
       <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">
-        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben. Serien werden 2 Wochen im Voraus eingetragen; wollen zwei Serien denselben Platz, hat die ältere Vorrang.
+        Serien legst du im Buchungsdialog mit „Wöchentlich wiederholen“ an. Einzelne Tage kannst du jederzeit in der Wochenansicht überschreiben. Serien werden 2 Wochen im Voraus eingetragen; ist der Platz an einem Tag schon vergeben (z. B. durch eine ältere Serie), bleibt der Tag leer, bis er frei wird.
       </p>
       <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-slate-200 dark:ring-slate-700">
         {isLoading && <div className="p-6 text-center text-sm text-slate-400 dark:text-slate-500">Lade…</div>}
@@ -51,12 +51,12 @@ export function RulesPage({ me }: { me: Me }) {
                   <span className={`rounded-md px-2 py-1 text-xs font-semibold ${STATUS[r.pm_status].cell}`}>NM: {label(r.pm_status, r.pm_desk_id)}</span>
                 )}
                 <span className="text-xs text-slate-400 dark:text-slate-500">seit {dayShort(r.valid_from)}</span>
-                {r.lost_days > 0 && (
+                {r.blocked_days.length > 0 && (
                   <span
                     className="flex w-full items-center gap-1 text-xs text-amber-700 dark:text-amber-300"
-                    title="Eine ältere Serie hat diesen Platz an diesen Tagen. Du bist dort als Büro ohne festen Platz eingetragen und rückst automatisch nach, sobald er frei wird."
+                    title="Der Platz ist an diesen Tagen schon vergeben (ältere Serie oder Einzelbuchung). Dort ist nichts eingetragen; wird er frei, trägt die Serie dich automatisch ein."
                   >
-                    <AlertTriangle size={13} /> Platz an {r.lost_days} {r.lost_days === 1 ? 'Tag' : 'Tagen'} durch eine ältere Serie belegt – du rückst automatisch nach
+                    <AlertTriangle size={13} /> Platz belegt am {r.blocked_days.map(dayShort).join(', ')} – dort nichts eingetragen, wird er frei, trägt die Serie dich ein
                   </span>
                 )}
               </div>

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, isUniqueViolation } from '../db.js';
 import { config } from '../config.js';
 import { verifyApiKey } from '../apikeys.js';
+import { syncPhoto } from '../photos.js';
 import { accessFromEntra, getSettings } from '../settings.js';
 import { deactivateUser } from '../users.js';
 import { publish } from '../events.js';
@@ -226,6 +227,8 @@ async function createUser(f: Fields): Promise<Row> {
       values (${email}, ${displayName(f, email)}, ${upn}, ${f.externalId ?? null}, ${(await teamId(f.department)) ?? null},
               ${access.role}, ${access.planning}, ${roles ? sql.array(roles) : null}, ${f.active ?? true})
       returning id`;
+    // Profile photo in the background (Entra needs a moment until the photo is reachable via Graph)
+    void syncPhoto(u.id, (msg) => console.warn(msg));
     return load(u.id);
   } catch (err) {
     if (isUniqueViolation(err)) throw new ScimError(409, 'Benutzer existiert bereits', 'uniqueness');

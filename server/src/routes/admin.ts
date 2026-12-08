@@ -13,7 +13,8 @@ import { config } from '../config.js';
 import { entraIssuer, getSettings, ssoConfig, updateSettings } from '../settings.js';
 import { oidcRedirectUri, testIssuer } from '../oidc.js';
 import { GraphError, sendMail, tokenRoles } from '../m365.js';
-import { reminderMail, reminderRecipients, reminderTargetWeek } from '../notify.js';
+import { reminderMail, reminderRecipients, reminderTargetWeek, sendDeskRemovedMails, type EndedRule, type RemovedBooking } from '../notify.js';
+import { PHOTO_VERSION, deleteAllPhotos, syncAllPhotos } from '../photos.js';
 import { isActiveDesk } from './api.js';
 
 const id = z.object({ id: z.coerce.number().int() });
@@ -38,9 +39,10 @@ export function registerAdminRoutes(app: FastifyInstance) {
 
     // ---------- Users
     admin.get('/api/admin/users', async () =>
-      sql`select id, email, name, team_id, default_desk_id, role, planning, active, deactivated_at, (password_hash is not null) as has_password,
-                 (oidc_sub is not null) as has_sso, (external_id is not null) as scim
-          from users order by active desc, name`,
+      sql`select u.id, u.email, u.name, u.team_id, u.default_desk_id, u.role, u.planning, u.active, u.deactivated_at,
+                 (u.password_hash is not null) as has_password, (u.oidc_sub is not null) as has_sso,
+                 (u.external_id is not null) as scim, ${PHOTO_VERSION} as photo
+          from users u order by u.active desc, u.name`,
     );
 
     const userBody = z.object({
@@ -153,9 +155,42 @@ export function registerAdminRoutes(app: FastifyInstance) {
       if (Object.keys(patch).length) await sql`update rooms set ${sql(patch)} where id = ${id.parse(req.params).id}`;
       return { ok: true };
     });
+    /**
+     * Deleting desks: future bookings on them and series that use them are removed (an office
+     * entry always needs a desk) and the people affected get a mail. Past bookings stay as
+     * "Büro" without the desk.
+     */
+    async function removeDesks(deskIds: number[], deleteRows: (tx: typeof sql) => Promise<unknown>, log: (m: string) => void) {
+      const result = await sql.begin(async (tx) => {
+        const from = today();
+        const rules = deskIds.length
+          ? await tx<(EndedRule & { id: number })[]>`
+              select distinct on (r.id) r.id, r.user_id, r.weekday, ro.name || ' · Platz ' || d.name as desk
+              from recurring_rules r join desks d on d.id in (r.am_desk_id, r.pm_desk_id) join rooms ro on ro.id = d.room_id
+              where d.id in ${tx(deskIds)}`
+          : [];
+        const bookings = deskIds.length
+          ? await tx<RemovedBooking[]>`
+              delete from bookings b using desks d, rooms ro
+              where d.id = b.desk_id and ro.id = d.room_id and b.desk_id in ${tx(deskIds)} and b.day >= ${from}
+              returning b.user_id, b.day, ro.name || ' · Platz ' || d.name as desk`
+          : [];
+        if (rules.length) {
+          const ids = rules.map((r) => r.id);
+          await tx`delete from bookings where rule_id in ${tx(ids)} and day >= ${from}`;
+          await tx`delete from recurring_rules where id in ${tx(ids)}`;
+        }
+        await deleteRows(tx as unknown as typeof sql);
+        return { bookings, rules };
+      });
+      void sendDeskRemovedMails(result.bookings, result.rules, log).catch((err) => log(`desk removed mails failed: ${(err as Error).message}`));
+      return { ok: true, removedBookings: result.bookings.length, endedSeries: result.rules.length };
+    }
+
     admin.delete('/api/admin/rooms/:id', async (req) => {
-      await sql`delete from rooms where id = ${id.parse(req.params).id}`;
-      return { ok: true };
+      const roomId = id.parse(req.params).id;
+      const desks = await sql<{ id: number }[]>`select id from desks where room_id = ${roomId}`;
+      return removeDesks(desks.map((d) => d.id), (tx) => tx`delete from rooms where id = ${roomId}`, (m) => req.log.error(m));
     });
     admin.post('/api/admin/desks', async (req) => {
       const b = z.object({ roomId: z.number().int(), name: optText }).parse(req.body);
@@ -171,8 +206,17 @@ export function registerAdminRoutes(app: FastifyInstance) {
       return { ok: true };
     });
     admin.delete('/api/admin/desks/:id', async (req) => {
-      await sql`delete from desks where id = ${id.parse(req.params).id}`;
-      return { ok: true };
+      const deskId = id.parse(req.params).id;
+      return removeDesks([deskId], (tx) => tx`delete from desks where id = ${deskId}`, (m) => req.log.error(m));
+    });
+    // What deleting a desk or room would remove (for the confirmation)
+    admin.get('/api/admin/desks/impact', async (req) => {
+      const q = z.object({ deskId: z.coerce.number().int().optional(), roomId: z.coerce.number().int().optional() }).parse(req.query);
+      const [c] = await sql<{ bookings: number; series: number }[]>`
+        with ds as (select id from desks where id = ${q.deskId ?? null}::int or room_id = ${q.roomId ?? null}::int)
+        select (select count(*)::int from bookings where desk_id in (select id from ds) and day >= ${today()}) as bookings,
+               (select count(*)::int from recurring_rules where am_desk_id in (select id from ds) or pm_desk_id in (select id from ds)) as series`;
+      return c;
     });
 
     // ---------- API keys (office screen)
@@ -220,11 +264,26 @@ export function registerAdminRoutes(app: FastifyInstance) {
           mailEnabled: z.boolean().optional(),
           mailFrom: z.union([z.literal(''), z.string().trim().toLowerCase().email().max(200)]).optional(),
           conflictMails: z.boolean().optional(),
+          photos: z.boolean().optional(),
         })
         .parse(req.body);
       const { clientSecret, ...rest } = b;
+      const before = await getSettings('m365');
       await updateSettings('m365', { ...rest, ...(clientSecret ? { clientSecret: clientSecret.trim() } : {}) });
+      // Switching photos off deletes them (personal data that is no longer needed)
+      if (b.photos === false && before.photos) await deleteAllPhotos();
       return { ok: true };
+    });
+    // Fetch all profile photos from Entra now
+    admin.post('/api/admin/m365/photos/sync', async (_req, reply) => {
+      const m = await getSettings('m365');
+      if (!m.photos) return reply.code(400).send({ error: 'Profilbilder sind ausgeschaltet' });
+      try {
+        return await syncAllPhotos();
+      } catch (err) {
+        if (err instanceof GraphError) return reply.code(502).send({ error: err.message });
+        throw err;
+      }
     });
     admin.put('/api/admin/reminder', async (req) => {
       const b = z
@@ -267,6 +326,16 @@ export function registerAdminRoutes(app: FastifyInstance) {
               ? 'Anwendungsberechtigung vorhanden'
               : `Nicht im Token (Rollen: ${roles.join(', ') || 'keine'}). Wenn ihr den Versand per Exchange „RBAC für Anwendungen“ auf ein Postfach beschränkt, ist das normal – dann mit der Test-Mail prüfen. Sonst: Microsoft Graph → Anwendungsberechtigung Mail.Send hinzufügen und Administratorzustimmung erteilen.`,
           });
+          if (m.photos) {
+            const ok = ['ProfilePhoto.Read.All', 'ProfilePhoto.ReadWrite.All', 'User.Read.All', 'User.ReadWrite.All'].some((r) => roles.includes(r));
+            checks.push({
+              name: 'Berechtigung ProfilePhoto.Read.All',
+              ok,
+              detail: ok
+                ? 'Anwendungsberechtigung vorhanden (Profilbilder)'
+                : 'Nicht im Token – für Profilbilder: Microsoft Graph → Anwendungsberechtigung ProfilePhoto.Read.All hinzufügen und Administratorzustimmung erteilen.',
+            });
+          }
         } catch (err) {
           checks.push({ name: 'Client-Secret', ok: false, detail: (err as Error).message });
         }

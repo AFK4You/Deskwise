@@ -21,6 +21,7 @@ import { initEvents } from './events.js';
 import { startRecurringJob } from './recurring.js';
 import { startNotifyJob } from './notify.js';
 import { startRetentionJob } from './retention.js';
+import { startPhotoJob } from './photos.js';
 import { ensureAdmin, seedDemo } from './seed.js';
 
 declare module 'fastify' {
@@ -49,7 +50,7 @@ await app.register(helmet, {
       'script-src': ["'self'"],
       'script-src-attr': ["'none'"],
       'style-src': ["'self'"],
-      'img-src': ["'self'", 'data:'],
+      'img-src': ["'self'", 'data:', 'blob:'], // blob: profile photos on the office screen
       'font-src': ["'self'", 'data:'],
       'connect-src': ["'self'"],
       'object-src': ["'none'"],
@@ -140,6 +141,7 @@ await initEvents();
 startRecurringJob(log);
 startNotifyJob(log);
 startRetentionJob(log);
+startPhotoJob(log);
 setInterval(() => cleanupSessions().catch(() => {}), 3600_000).unref();
 
 await app.listen({ port: config.port, host: config.host });

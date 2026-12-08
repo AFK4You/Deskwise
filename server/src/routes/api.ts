@@ -6,7 +6,8 @@ import { createSession, destroySession, hashPassword, loginFailed, loginLockedFo
 import { localAuthMode } from '../oidc.js';
 import { ssoConfig } from '../settings.js';
 import { DATE_RE, addDays, isoWeekday, mondayOf, today } from '../dates.js';
-import { RULE_DESK, afterBookingsChanged, materialize } from '../recurring.js';
+import { afterBookingsChanged, blockedSlots, materialize } from '../recurring.js';
+import { PHOTO_VERSION } from '../photos.js';
 import { publish, subscribe } from '../events.js';
 
 const STATUSES = ['office', 'home', 'vacation', 'out', 'absent', 'holiday', 'school', 'unknown'] as const;
@@ -84,7 +85,19 @@ export function registerApiRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/api/me', async (req) => req.user);
+  app.get('/api/me', async (req) => {
+    const [p] = await sql`select ${PHOTO_VERSION} as photo from users u where u.id = ${req.user!.id}`;
+    return { ...req.user, photo: p?.photo ?? null };
+  });
+
+  // Profile photo (from Entra). The version in the URL changes with the photo, so it can be cached.
+  app.get('/api/users/:id/photo', async (req, reply) => {
+    const { id } = z.object({ id: z.coerce.number().int() }).parse(req.params);
+    const [p] = await sql<{ data: Buffer; content_type: string }[]>`
+      select data, content_type from user_photos where user_id = ${id}`;
+    if (!p) return reply.code(404).send({ error: 'Kein Bild' });
+    return reply.header('cache-control', 'private, max-age=86400').type(p.content_type).send(p.data);
+  });
 
   app.patch('/api/me', async (req, reply) => {
     // Only the Stammplatz – the team is managed by admins / Entra (strict: other fields are rejected)
@@ -116,13 +129,14 @@ export function registerApiRoutes(app: FastifyInstance) {
     const start = mondayOf(q.start ?? today());
     const end = addDays(start, 4);
     const [users, bookings, holidays] = await Promise.all([
-      sql`select id, name, team_id, default_desk_id from users where active and planning order by name`,
-      sql`select b.user_id, b.day, b.slot, b.status, b.desk_id, (b.rule_id is not null) as recurring,
-                 (b.status = 'office' and b.desk_id is null and ${RULE_DESK} is not null) as desk_lost
-          from bookings b left join recurring_rules r on r.id = b.rule_id
-          where b.day between ${start} and ${end}`,
+      sql`select u.id, u.name, u.team_id, u.default_desk_id, ${PHOTO_VERSION} as photo
+          from users u where u.active and u.planning order by u.name`,
+      sql`select user_id, day, slot, status, desk_id, (rule_id is not null) as recurring
+          from bookings where day between ${start} and ${end}`,
       sql`select day, name from holidays where day between ${start} and ${end}`,
     ]);
+    // Series half-days left empty because the series' desk is taken
+    const blocked = (await blockedSlots({ from: start, to: end })).map(({ user_id, day, slot, desk_id }) => ({ user_id, day, slot, desk_id }));
     return {
       start,
       days: [0, 1, 2, 3, 4].map((i) => addDays(start, i)),
@@ -130,6 +144,7 @@ export function registerApiRoutes(app: FastifyInstance) {
       users,
       bookings,
       holidays,
+      blocked,
     };
   });
 
@@ -167,13 +182,15 @@ export function registerApiRoutes(app: FastifyInstance) {
       const v = body[slot];
       return { slot, status: v.status, deskId: v.status === 'office' ? (v.deskId ?? null) : null };
     });
+    // "Büro" always needs a desk
+    if (slots.some((s) => s.status === 'office' && !s.deskId)) return reply.code(400).send({ error: 'Bitte einen Platz wählen' });
     const deskIds = slots.map((s) => s.deskId).filter((x): x is number => x !== null);
     if (deskIds.length) {
       const found = await sql`select id from desks where id in ${sql(deskIds)} and active`;
       if (found.length !== new Set(deskIds).size) return reply.code(400).send({ error: 'Platz nicht verfügbar' });
     }
 
-    let conflicts = 0;
+    const ruleIds: number[] = [];
     try {
       await sql.begin(async (tx) => {
         for (const day of body.days) {
@@ -198,16 +215,9 @@ export function registerApiRoutes(app: FastifyInstance) {
                 valid_from = excluded.valid_from
               returning id`;
             await tx`delete from bookings where rule_id = ${rule.id} and day > ${day}`;
+            await tx`delete from series_conflicts where rule_id = ${rule.id}`;
             await materialize(tx, { ruleId: rule.id, from: addDays(day, 1) });
-            if (deskIds.length) {
-              const [c] = await tx<{ n: number }[]>`
-                select count(distinct b.day)::int as n from bookings b
-                where b.rule_id = ${rule.id} and b.status = 'office' and b.desk_id is null`;
-              conflicts += c.n;
-            }
-            // The user sees these conflicts right away in the dialog – no extra mail
-            await tx`update bookings set conflict_notified = true
-                     where rule_id = ${rule.id} and status = 'office' and desk_id is null`;
+            ruleIds.push(rule.id);
           }
         }
       });
@@ -218,6 +228,15 @@ export function registerApiRoutes(app: FastifyInstance) {
       throw err;
     }
     await afterBookingsChanged(body.days);
+    // Days on which the new series' desk is taken: the user sees them right away – no extra mail
+    let conflicts = 0;
+    for (const ruleId of ruleIds) {
+      const blocked = await blockedSlots({ ruleId });
+      conflicts += new Set(blocked.map((b) => b.day)).size;
+      for (const b of blocked) {
+        await sql`insert into series_conflicts (rule_id, day, slot) values (${ruleId}, ${b.day}, ${b.slot}) on conflict do nothing`;
+      }
+    }
     return { ok: true, conflicts };
   });
 
@@ -225,12 +244,15 @@ export function registerApiRoutes(app: FastifyInstance) {
     const q = z.object({ userId: z.coerce.number().int().optional() }).parse(req.query);
     const userId = q.userId ?? req.user!.id;
     if (!canEditUser(req, userId)) return reply.code(403).send({ error: 'Keine Berechtigung' });
-    return sql`
-      select r.id, r.user_id, r.weekday, r.am_status, r.am_desk_id, r.pm_status, r.pm_desk_id, r.valid_from,
-             (select count(distinct b.day)::int from bookings b
-              where b.rule_id = r.id and b.day >= ${today()} and b.status = 'office' and b.desk_id is null
-                and ${RULE_DESK} is not null) as lost_days
-      from recurring_rules r where r.user_id = ${userId} order by r.weekday`;
+    const [rules, blocked] = await Promise.all([
+      sql`select id, user_id, weekday, am_status, am_desk_id, pm_status, pm_desk_id, valid_from
+          from recurring_rules where user_id = ${userId} order by weekday`,
+      blockedSlots({ userId }),
+    ]);
+    return rules.map((r) => ({
+      ...r,
+      blocked_days: [...new Set(blocked.filter((b) => b.rule_id === r.id).map((b) => b.day))],
+    }));
   });
 
   app.delete('/api/rules/:id', async (req, reply) => {

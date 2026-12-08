@@ -18,6 +18,9 @@ export type M365Settings = {
   mailEnabled: boolean;
   mailFrom: string;
   conflictMails: boolean;
+  photos: boolean; // profile photos from Entra
+  photosLastSync: string | null;
+  photosLastResult: { users: number; withPhoto: number; changed: number; failed: number; error: string | null } | null;
 };
 
 export type ReminderSettings = {
@@ -49,6 +52,9 @@ const DEFAULTS = {
     mailEnabled: false,
     mailFrom: '',
     conflictMails: true,
+    photos: false,
+    photosLastSync: null,
+    photosLastResult: null,
   } as M365Settings,
   reminder: { enabled: false, weekday: 5, time: '12:00', week: 'next', lastSentWeek: null } as ReminderSettings,
   retention: { enabled: true, bookingMonths: 3, inactiveUserDays: 90, lastRun: null, lastResult: null } as RetentionSettings,

@@ -143,3 +143,28 @@ export function SourceNote({ url, className = '' }: { url?: string; className?: 
     </p>
   );
 }
+
+/** Profile photo from Entra, otherwise initials. Size via classes (no inline styles: CSP). */
+export function Avatar({
+  user,
+  src,
+  className = 'h-7 w-7 text-[11px]',
+}: {
+  user: { id: number; name: string; photo: string | null };
+  /** own URL, e.g. a blob: URL on the office screen */
+  src?: string | null;
+  className?: string;
+}) {
+  const parts = user.name.split(/\s+/).filter(Boolean);
+  const initials = (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : (parts[0] ?? '?').slice(0, 2)).toLocaleUpperCase('de');
+  const url = src !== undefined ? src : user.photo ? `/api/users/${user.id}/photo?v=${user.photo}` : null;
+  if (url) return <img src={url} alt="" className={`shrink-0 rounded-full object-cover ${className}`} />;
+  return (
+    <span
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 ${className}`}
+    >
+      {initials}
+    </span>
+  );
+}
